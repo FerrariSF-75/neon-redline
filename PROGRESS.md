@@ -18,3 +18,6 @@ Published [source](https://github.com/FerrariSF-75/neon-redline) and [production
 
 ## Handling audit
 Single RAF and 120 Hz loop confirmed. Previously sampled unsmoothed ticks, adjusted camera after aiming and reversed tangential velocity on contact. No rigid body, mesh contacts or suspension existed. Added interpolation, body springs and normal-only contact resolution. Nine tests passed.
+
+## Road foundation
+53 spline edges link 30 nodes across six districts. Pinned spline endpoints after a floating point mismatch. Connectivity and clearance tests passed. Tiled height field and instanced scenery replace the grid. Legacy event definitions still require migration.

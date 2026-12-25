@@ -1,3 +1,4 @@
+import { terrain } from "./terrain";
 import * as T from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -40,9 +41,8 @@ export function world() {
 	scene.fog = new T.FogExp2("#412355", 0.005);
 	const cyan = flat("#56ffff"),
 		pink = flat("#ff2072"),
-		steel = flat("#101024"),
-		stone = flat("#29283d"),
-		line = flat("#9790ab");
+		steel = flat("#101024");
+
 	let seed = 121;
 	function rand() {
 		seed = (seed * 16807) % 2147483647;
@@ -63,83 +63,6 @@ export function world() {
 				}),
 			}),
 	);
-	for (let i = -5; i < 5; i++)
-		for (let j = -5; j < 5; j++) {
-			const x = i * 120 + 60,
-				z = j * 120 + 60;
-			box(city, stone, x, 0.15, z, 88, 0.3, 88);
-			for (let a = -1; a <= 1; a += 2)
-				for (let b = -1; b <= 1; b += 2) {
-					const h = 24 + rand() ** 2 * 165,
-						X = x + a * 21,
-						Z = z + b * 21,
-						m = rand() < 0.5 ? cyan : pink;
-					box(city, towers[Math.floor(rand() * 3)], X, h / 2, Z, 39, h, 39);
-					box(city, steel, X, 3, Z, 40, 6, 40);
-					box(city, m, X, 5, Z, 40.1, 0.29, 40.1);
-					box(city, m, X + a * 19.52, h / 2, Z + b * 19.52, 0.42, h, 0.42);
-					box(city, steel, X, h, Z, 25, 6, 25);
-				}
-			for (const s of [-1, 1]) {
-				for (const side of [-1, 1]) {
-					const a = x + s * 32,
-						b = z + side * 44;
-					box(city, steel, a, 4, b, 0.22, 8, 0.22);
-					box(city, cyan, a, 8, b + side * 2, 0.3, 0.14, 4);
-					box(city, steel, x + side * 44, 4, z + s * 32, 0.22, 8, 0.22);
-					box(city, pink, x + side * 46, 8, z + s * 32, 4, 0.14, 0.3);
-				}
-			}
-			for (let k = -36; k <= 36; k += 12) {
-				box(city, line, x + k, 0.014, z - 60, 0.16, 0.01, 5).rotation.y = 1.571;
-				box(city, line, x - 60, 0.014, z + k, 0.16, 0.01, 5);
-			}
-			for (const s of [-1, 1]) {
-				box(city, cyan, x, 0.02, z - 60 + s * 14, 88, 0.01, 0.11);
-				box(city, pink, x - 60 + s * 14, 0.02, z, 0.11, 0.01, 88);
-			}
-		}
-	const wet = texture(1024, 1024, (c) => {
-		c.fillStyle = "#666479";
-		c.fillRect(0, 0, 1024, 1024);
-		for (let i = 0; i < 38000; i++) {
-			c.globalAlpha = rand() * 0.32;
-			c.fillStyle = rand() > 0.5 ? "#202033" : "#a5a3bf";
-			c.fillRect(rand() * 1024, rand() * 1024, rand() * 9, 1);
-		}
-		for (let i = 0; i < 7000; i++) {
-			const d = rand() ** 2 * 110;
-			c.globalAlpha = 0.28 * (1 - d / 110);
-			c.fillStyle = "#ff3286";
-			c.fillRect(
-				512 + (rand() > 0.5 ? 1 : -1) * (120 - d),
-				136 + rand() * 750,
-				8,
-				rand() * 4,
-			);
-			c.fillStyle = "#30dfff";
-			c.fillRect(
-				136 + rand() * 750,
-				512 + (rand() > 0.5 ? 1 : -1) * (120 - d),
-				rand() * 4,
-				8,
-			);
-		}
-	});
-	wet.wrapS = wet.wrapT = T.RepeatWrapping;
-	wet.repeat.set(1100 / 120, 1100 / 120);
-	wet.offset.set(-1100 / 240 + 0.5, -1100 / 240 + 0.5);
-	wet.anisotropy = 4;
-	const asphalt = new T.MeshStandardMaterial({
-		map: wet,
-		bumpMap: wet,
-		bumpScale: 0.03,
-		color: 0x494461,
-		metalness: 0.13,
-		roughness: 0.56,
-		envMapIntensity: 0.18,
-	});
-	box(city, asphalt, 0, -0.11, 0, 1100, 0.22, 1100);
 	const shade = texture(128, 128, (c) => {
 		const f = c.createRadialGradient(64, 64, 24, 64, 64, 64);
 		f.addColorStop(0, "#020212");
@@ -214,5 +137,13 @@ export function world() {
 	const fill = new T.PointLight(0x00eeff, 55, 12);
 	fill.position.set(4, 3, 1);
 	bay.add(fill);
-	return { renderer, scene, camera, city, bay, auto };
+	return {
+		stream: terrain(city, towers),
+		renderer,
+		scene,
+		camera,
+		city,
+		bay,
+		auto,
+	};
 }

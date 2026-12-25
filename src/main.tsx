@@ -1,3 +1,4 @@
+import { nearest, nodes, height, district, districts, route } from "./roads";
 import { createRoot } from "react-dom/client";
 import { create } from "zustand";
 import "@fontsource/orbitron/latin-900.css";
@@ -23,7 +24,7 @@ if (!document.createElement("canvas").getContext("webgl2")) {
 		"WebGL 2 required. Enable hardware acceleration and reload.";
 	throw Error("WebGL2 unavailable");
 }
-const { renderer, scene, camera, city, bay, auto } = world();
+const { stream, renderer, scene, camera, city, bay, auto } = world();
 const useUI = create(() => ({ page: "home" }));
 const go = (page: string) => useUI.setState({ page });
 let p = spawn(),
@@ -40,9 +41,10 @@ let race: Race | null = null,
 	selected = save.car,
 	angle = 0;
 let engine: OscillatorNode, gain: GainNode;
+let garage = 24;
 function reset() {
-	const [x, z] = race ? race.path[race.next - 1] : [0, 80];
-	const next = race?.path[race.next];
+	const [x, z] = race ? race.path[race.next - 1] : nodes[garage];
+	const next = race ? race.path[race.next] : route([garage, garage - 4])[1];
 	const n = p.n,
 		hp = p.hp;
 	p = spawn(x, z);
@@ -147,6 +149,7 @@ function frame(now: number) {
 	if (menu) {
 		auto.body.rotation.set(0, 0, 0);
 		auto.body.position.y = 0;
+		g.rotation.x = 0;
 		g.position.set(0, 0, 0);
 		g.rotation.y = page === "garage" ? angle : 0;
 		camera.fov = 38;
@@ -179,6 +182,9 @@ function frame(now: number) {
 						input,
 						id * 1.05 + save.engine[id] * 2,
 						[1, 1.13, 0.86, 0.95, 1.06, 0.94][id],
+						nearest,
+						id,
+						save.difficulty,
 					);
 				if (race) {
 					if (
@@ -198,7 +204,15 @@ function frame(now: number) {
 		}
 		const pose = interpolate(prev, p, acc / step);
 		const { x, z, a, v } = pose;
-		g.position.set(x, 0, z);
+		stream(x, z, save.quality);
+		const y = height(x, z),
+			slope =
+				(height(x + Math.sin(a) * 2, z - Math.cos(a) * 2) -
+					height(x - Math.sin(a) * 2, z + Math.cos(a) * 2)) /
+				4;
+		g.position.set(x, y + 0.015, z);
+		g.rotation.order = "YXZ";
+		g.rotation.x = slope;
 		g.rotation.y = -a;
 		auto.body.rotation.set(pose.pitch, 0, pose.roll);
 		auto.body.position.y = -pose.compression;
@@ -214,10 +228,14 @@ function frame(now: number) {
 		const behind = [8.4, 5.5, -1.16][view];
 		camera.position.set(
 			x - Math.sin(dir) * behind,
-			[3.15, 2.12, 1.29][view],
+			y - slope * behind + [3.15, 2.12, 1.29][view],
 			z + Math.cos(dir) * behind,
 		);
-		camera.lookAt(x + Math.sin(dir) * 13, 0.72, z - Math.cos(dir) * 13);
+		camera.lookAt(
+			x + Math.sin(dir) * 13,
+			y + 0.72 + slope * 13,
+			z - Math.cos(dir) * 13,
+		);
 		fov +=
 			(59 + Math.abs(v) * 0.17 + (p.boost ? 6 : 0) - fov) *
 			(1 - Math.exp(-dt * 6));
@@ -225,10 +243,10 @@ function frame(now: number) {
 		if (page === "photo") {
 			camera.position.set(
 				p.x + 6 * Math.sin(angle),
-				2,
+				y + 2,
 				p.z + 6 * Math.cos(angle),
 			);
-			camera.lookAt(p.x, 0.8, p.z);
+			camera.lookAt(p.x, y + 0.8, p.z);
 		}
 		track(race, p);
 		const perf = document.getElementById("perf");
