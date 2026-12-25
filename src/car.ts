@@ -170,5 +170,9 @@ export function car() {
 	const light = new T.PointLight(0x67efff, 25, 12);
 	light.position.set(0, 1, -3);
 	g.add(light);
-	return { g, paint, wheels, wing, glow, light };
+	const body = new T.Group();
+	for (const child of [...g.children])
+		if (!wheels.some((w) => w.parent === child)) body.add(child);
+	g.add(body);
+	return { g, body, paint, wheels, wing, glow, light };
 }

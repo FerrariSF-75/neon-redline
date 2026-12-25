@@ -15,3 +15,6 @@ Known limitations include camera clipping, repetitive streets, non-contact rival
 ## Phase 7 · public preview
 
 Published [source](https://github.com/FerrariSF-75/neon-redline) and [production](https://neon-redline.pages.dev). The main workflow passed. GitHub and Cloudflare are connected. Production Chrome smoke passed including sprint victory, engine upgrade persistence after reload, settings and circuit start. Verified HTTP redirect, HTTPS 200, security headers, gzip, immutable hashed asset caching and sitemap. No custom domain or search ownership verification. Next verify a separate preview build and complete the cross-browser checks.
+
+## Handling audit
+Single RAF and 120 Hz loop confirmed. Previously sampled unsmoothed ticks, adjusted camera after aiming and reversed tangential velocity on contact. No rigid body, mesh contacts or suspension existed. Added interpolation, body springs and normal-only contact resolution. Nine tests passed.

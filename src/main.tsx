@@ -16,7 +16,7 @@ import {
 	colors,
 } from "./save";
 import { world } from "./world";
-import { drive, spawn, step, offset } from "./drive";
+import { drive, spawn, step, interpolate } from "./drive";
 import * as T from "three";
 if (!document.createElement("canvas").getContext("webgl2")) {
 	document.querySelector("#root")!.textContent =
@@ -31,6 +31,9 @@ let p = spawn(),
 	view = 0,
 	acc = 0,
 	last = performance.now();
+let prev = spawn(),
+	heading = 0,
+	fov = 60;
 const track = course(city);
 let race: Race | null = null,
 	result = "",
@@ -48,7 +51,10 @@ function reset() {
 		p.hp = hp;
 	}
 	if (next) p.a = Math.atan2(next[0] - x, z - next[1]);
-	camera.position.set(0, 100, 0);
+	prev = { ...p };
+	acc = 0;
+	heading = p.a;
+	fov = 60;
 }
 function start(id = -1) {
 	if (!engine) {
@@ -139,6 +145,8 @@ function frame(now: number) {
 		gain.gain.value = page === "drive" ? save.volume * 0.001 : 0;
 	}
 	if (menu) {
+		auto.body.rotation.set(0, 0, 0);
+		auto.body.position.y = 0;
 		g.position.set(0, 0, 0);
 		g.rotation.y = page === "garage" ? angle : 0;
 		camera.fov = 38;
@@ -154,6 +162,7 @@ function frame(now: number) {
 						...k,
 						KeyW: pad.buttons[7]?.pressed || k.KeyW,
 						KeyS: pad.buttons[6]?.pressed || k.KeyS,
+						axis: Math.abs(pad.axes[0]) > 0.13 ? pad.axes[0] : 0,
 						KeyA: pad.axes[0] < -0.23 || k.KeyA,
 						KeyD: pad.axes[0] > 0.23 || k.KeyD,
 						Space: pad.buttons[0]?.pressed,
@@ -163,6 +172,7 @@ function frame(now: number) {
 			acc += dt;
 			while (acc >= step) {
 				acc -= step;
+				Object.assign(prev, p);
 				if (!race || race.time >= 0)
 					drive(
 						p,
@@ -186,43 +196,32 @@ function frame(now: number) {
 				}
 			}
 		}
-		g.position.set(p.x, 0, p.z);
-		g.rotation.y = -p.a;
-		auto.light.intensity = p.boost ? 55 : 25;
+		const pose = interpolate(prev, p, acc / step);
+		const { x, z, a, v } = pose;
+		g.position.set(x, 0, z);
+		g.rotation.y = -a;
+		auto.body.rotation.set(pose.pitch, 0, pose.roll);
+		auto.body.position.y = -pose.compression;
 		auto.glow.color.set(p.boost ? 0x00e5ff : p.v < 0 ? 0xffffff : 0xff0033);
 		wheels.forEach((wheel, i) => {
-			if (page === "drive") wheel.rotation.x -= (p.v * dt) / 0.4;
-			if (i % 2 === 0) wheel.parent!.rotation.y = -p.steer * 0.45;
+			wheel.rotation.x = -pose.travel / 0.4;
+			if (i % 2 === 0 && wheel.parent)
+				wheel.parent.rotation.y = -pose.steer * 0.45;
 		});
 		auto.glow.intensity = k.KeyS || p.boost ? 12 : 3;
-		const forward = new T.Vector3(Math.sin(p.a), 0, -Math.cos(p.a));
-		const target = g.position
-			.clone()
-			.addScaledVector(forward, view === 2 ? 1.15 : view === 1 ? -5 : -8);
-		target.y = [3.45, 2, 1.24][view];
-		camera.position.lerp(
-			target,
-			camera.position.distanceTo(target) > 14 || view === 2
-				? 1
-				: 1 - Math.exp(-dt * 14),
+		heading += (a - heading) * (1 - Math.exp(-dt * 10));
+		const dir = view === 2 ? a : heading;
+		const behind = [8.4, 5.5, -1.16][view];
+		camera.position.set(
+			x - Math.sin(dir) * behind,
+			[3.15, 2.12, 1.29][view],
+			z + Math.cos(dir) * behind,
 		);
-		camera.lookAt(
-			g.position
-				.clone()
-				.addScaledVector(forward, view === 2 ? 24 : 9)
-				.setY(0.76),
-		);
-		for (
-			let i = 0;
-			i < 12 &&
-			Math.min(
-				Math.abs(offset(camera.position.x)),
-				Math.abs(offset(camera.position.z)),
-			) > 16;
-			i++
-		)
-			camera.position.lerp(g.position.clone().setY(3), 0.2);
-		camera.fov = 60 + Math.abs(p.v) * 0.19 + (p.boost ? 6 : 0);
+		camera.lookAt(x + Math.sin(dir) * 13, 0.72, z - Math.cos(dir) * 13);
+		fov +=
+			(59 + Math.abs(v) * 0.17 + (p.boost ? 6 : 0) - fov) *
+			(1 - Math.exp(-dt * 6));
+		camera.fov = fov;
 		if (page === "photo") {
 			camera.position.set(
 				p.x + 6 * Math.sin(angle),
