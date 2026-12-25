@@ -1,0 +1,13 @@
+# Phase 1
+Empty workspace initialized. npm audit reported zero vulnerabilities. Custom planar fixed step controller for grid roads.
+
+First production Chrome run reached 38 km/h in free roam. Reviewed screenshots and separated control hints from telemetry. The initial exact-name Playwright selector timed out, corrected to text targeting. Boost and collision test passed.
+
+## Phases 2–5, reduced scope
+Five routes, fixed pace rivals, ordered gates, timed security beam challenge, minimap, six related trims, paint, engine, local records and settings integrated. Production Chrome completed Pulse in 17.57 seconds and retained 400 CR and level 1 engine after reload. Four simulation tests passed. Sound generated music but local delivery failed including recovery. No music bundled.
+
+## Phase 6 and release preparation
+
+Six Vitest cases passed. Production Chrome smoke passed with free roam, camera and map input, pause, race victory, purchase, reload, graphics and volume controls and circuit start. Screenshots inspected. A 15-frame free-roam sample at 1200 × 750 measured 62.4 FPS. This is not a sustained hardware benchmark. Vite flags the single JavaScript chunk above 500 kB. Biome reports non-blocking diagnostics. Other engines, controllers, full circuits and backup dialogs remain unverified.
+
+Known limitations include camera clipping, repetitive streets, non-contact rivals and a shared chassis. See ROADMAP.md for scope cuts. GitHub and Cloudflare both presented sign-in screens. Publication approved but pending authentication. No public URLs or custom domain.
