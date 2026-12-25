@@ -30,3 +30,8 @@ Added a downtown rotary, pooled rain and tire effects, a warning drone, damage f
 
 ## Preview validation
 16 Vitest cases passed plus strict compilation and production bundling. Biome completed with non-blocking warnings. Browser coverage uses a disposable test profile for high heat and unlocked travel. An initial test fixture was overwritten by pagehide, fixed by loading the fixture before application startup. The main production deployment remains separate.
+
+## Public feature preview
+[Play MANHUNT](https://neon-redline-manhunt-preview.pages.dev) runs the direct-upload build of 07faa2a. GitHub CI passed. Cloudflare reported the production project disconnected from Git, so its configuration was left untouched. Future pushes do not update the separate preview automatically.
+
+The initial public request returned 522. After provisioning, HTTPS returned 200 and all four bundled assets matched local files byte for byte. A clean-profile Chrome run passed free roam, steering, map, race launch, capture, persistent statistics, a Blackout fixture, abandonment and travel to five other garages. Sample rate was 60.9 FPS for 60 frames. The original production bundle was unchanged. Human playtesting, all-course browser finishes and multi-browser profiling remain open.

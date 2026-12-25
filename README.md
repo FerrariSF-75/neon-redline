@@ -1,6 +1,6 @@
 # Neon Redline · MANHUNT preview
 
-[Play the previous public release](https://neon-redline.pages.dev)
+[Play the MANHUNT preview](https://neon-redline-manhunt-preview.pages.dev) · [Play the previous public release](https://neon-redline.pages.dev)
 
 A single-player desktop WebGL 2 racing prototype set in Vanta City.
 
