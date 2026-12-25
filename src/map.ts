@@ -45,6 +45,7 @@ export function drawMap(p: Driver, r: Race | null, now: number) {
 		scale = full ? atlas.zoom * 0.25 : 0.7,
 		size = canvas.width;
 	c.resetTransform();
+	c.shadowBlur = 0;
 	c.clearRect(0, 0, size, size);
 	c.translate(size / 2, size / 2);
 	if (!full) c.rotate(-p.a);

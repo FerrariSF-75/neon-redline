@@ -62,3 +62,66 @@ test("legacy saves retain resources and archive unrelated times", () => {
 	expect(data.legacy[0]).toBe(12);
 	expect(data.best[0]).toBe(0);
 });
+import { drive } from "./drive";
+import { nearest } from "./roads";
+function simulate(
+	id: number,
+	heat: number,
+	difficulty: number,
+	vehicle: number,
+	follow: boolean,
+	seed = 15,
+) {
+	const r = begin(id, difficulty, heat, false, () => {
+		seed = (seed * 16807) % 2147483647;
+		return seed / 2147483647;
+	});
+	const p = spawn(...r.path[0]);
+	p.a = point(r.path, 0).a;
+	for (let i = 0; i < 120 * step ** -1 && !r.done; i++) {
+		if (r.time >= 0) {
+			const zone = r.zones[r.next];
+			const lane =
+				r.hunt && follow
+					? zone.hazard
+						? zone.lane > 0
+							? -8
+							: 8
+						: zone.lane * 0.72
+					: 0;
+			const goal = point(r.path, r.next, lane);
+			const direction = Math.atan2(goal.x - p.x, p.z - goal.z) - p.a;
+			const steer = Math.max(
+				-1,
+				Math.min(1, Math.sin(direction) * 3.4 - p.yaw * 0.26),
+			);
+			drive(
+				p,
+				{ axis: steer, KeyW: p.v < 42, KeyS: p.v > 46 },
+				vehicle * 1.05 + 6,
+				1,
+				nearest,
+				vehicle,
+				difficulty,
+				false,
+				true,
+				r.hunt,
+			);
+		}
+		update(r, p, step);
+	}
+	return [r.outcome, r.tokens, Math.round(r.capture), r.next, Math.round(p.hp)];
+}
+test("Nightmare is possible with objective steering but punishes ignoring fields", () => {
+	const results = Array.from({ length: 10 }, (_, i) =>
+		simulate(17, 5, 1.4, 5, true, i + 1),
+	);
+	expect(results.some((r) => r[0] === "Escaped")).toBe(true);
+	expect(results.filter((r) => r[0] !== "Escaped").length).toBeGreaterThan(4);
+	for (let i = 1; i <= 10; i++)
+		expect(simulate(17, 5, 1.4, 5, false, i)[0]).not.toBe("Escaped");
+});
+test("multiple cars can reach the Patrol exit", () => {
+	for (const id of [0, 2, 5])
+		expect(simulate(16, 1, 0.8, id, true)[0]).toBe("Escaped");
+});

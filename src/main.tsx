@@ -1,3 +1,4 @@
+import { effects } from "./effects";
 import { atlas, selectMap } from "./map";
 import { modes, multipliers, heatNames, end } from "./race";
 import { nearest, nodes, height, district, districts, route } from "./roads";
@@ -40,7 +41,11 @@ let p = spawn(),
 let prev = spawn(),
 	heading = 0,
 	fov = 60;
+const daylight = new T.Color("#96accc");
 const track = course(city);
+const fx = effects(city, auto.body);
+window.addEventListener("pagehide", persist);
+
 let race: Race | null = null,
 	result = "",
 	selected = save.car,
@@ -50,14 +55,33 @@ let heat = 1,
 	arena = 16,
 	hard = false,
 	fromHome = false;
+let lastSave = 0;
 let garage = 24;
 let rain = false;
 function visit() {
 	return Math.hypot(p.x - nodes[garage][0], p.z - nodes[garage][1]) < 22;
 }
+function cue(frequency: number, duration = 0.21) {
+	if (!engine || !save.volume) return;
+	const ctx = engine.context,
+		osc = ctx.createOscillator(),
+		amp = ctx.createGain();
+	osc.type = "sine";
+	osc.frequency.value = frequency;
+	osc.frequency.exponentialRampToValueAtTime(
+		frequency * 0.38,
+		ctx.currentTime + duration,
+	);
+	amp.gain.value = save.volume * 0.0013;
+	amp.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+	osc.connect(amp).connect(ctx.destination);
+	osc.start();
+	osc.stop(ctx.currentTime + duration);
+}
 function finish() {
 	if (!race) return;
 	save.integrity = p.hp;
+	cue(race.won ? 880 : 180, 0.6);
 	result = reward(race);
 	go("result");
 }
@@ -74,10 +98,7 @@ function reset() {
 	const n = p.n,
 		hp = p.hp;
 	p = spawn(x, z);
-	if (race) {
-		p.n = n;
-		p.hp = hp;
-	}
+	if (race) p.n = n;
 	p.hp = hp;
 	if (next) p.a = Math.atan2(next[0] - x, z - next[1]);
 	prev = { ...p };
@@ -94,6 +115,12 @@ function start(id = -1) {
 		engine.type = "triangle";
 		engine.connect(gain).connect(ctx.destination);
 		engine.start();
+	}
+	heat = Math.min(heat, save.heat + 1);
+	if (id >= 16 && save.integrity < 1) {
+		selected = save.car;
+		go("garage");
+		return;
 	}
 	race = id < 0 ? null : begin(id, save.difficulty, heat, hard);
 	p = spawn();
@@ -124,6 +151,7 @@ window.onkeydown = (e) => {
 	if (e.code === "Escape")
 		go(page === "drive" ? "pause" : page === "pause" ? "drive" : "home");
 	if (page === "map") {
+		if (e.code !== "KeyM" && e.code !== "Escape") return;
 		go(fromHome ? "home" : "drive");
 		return;
 	}
@@ -187,6 +215,7 @@ function frame(now: number) {
 		engine.frequency.value = 43 + id * 6 + (Math.abs(p.v) % 14) * 6;
 		gain.gain.value = page === "drive" ? save.volume * 0.001 : 0;
 	}
+	fx(p, race, now, rain, !!save.reduced);
 	if (menu) {
 		(scene.fog as T.FogExp2).color.set("#412355");
 		auto.body.rotation.set(0, 0, 0);
@@ -196,7 +225,11 @@ function frame(now: number) {
 		g.rotation.y = page === "garage" ? angle : 0;
 		camera.fov = 38;
 		camera.position
-			.set(-5.5 + Math.sin(now * 0.00031) * 0.45, 1.72, 5.6)
+			.set(
+				-5.5 + Math.sin(now * 0.00031) * (save.reduced ? 0 : 0.45),
+				1.72,
+				5.6,
+			)
 			.multiplyScalar(Math.max(1, (1.8 * h) / w));
 		camera.lookAt(0, 0.78, 0);
 	} else {
@@ -231,10 +264,16 @@ function frame(now: number) {
 						!!save.assist,
 						!!race?.hunt,
 					);
+				if (p.hit && !prev.hit) cue(95, 0.28);
 				save.meters[id] += Math.abs(p.v) * step;
 				save.integrity = p.hp;
 				if (race) {
+					const oldTokens = race.tokens,
+						previousGate = race.next;
 					update(race, p, step);
+					if (race.tokens > oldTokens) cue(1020);
+					else if (previousGate !== race.next && race.hunt) cue(160);
+
 					if (race.done) {
 						finish();
 						break;
@@ -262,7 +301,8 @@ function frame(now: number) {
 			if (i % 2 === 0 && wheel.parent)
 				wheel.parent.rotation.y = -pose.steer * 0.45;
 		});
-		auto.glow.intensity = k.KeyS || p.boost ? 12 : 3;
+		auto.glow.intensity = (k.KeyS || p.boost ? 12 : 3) * (p.hp < 40 ? 0.28 : 1);
+		auto.body.scale.z = 0.97 + 0.03 * Math.min(1, p.hp / 60);
 		heading += (a - heading) * (1 - Math.exp(-dt * 10));
 		const dir = view === 2 ? a : heading;
 		const behind = [8.4, 5.5, -1.16][view];
@@ -277,7 +317,7 @@ function frame(now: number) {
 			z - Math.cos(dir) * 13,
 		);
 		fov +=
-			(59 + Math.abs(v) * 0.17 + (p.boost ? 6 : 0) - fov) *
+			(59 + (save.reduced ? 0 : Math.abs(v) * 0.17 + (p.boost ? 6 : 0)) - fov) *
 			(1 - Math.exp(-dt * 6));
 		camera.fov = fov;
 		if (page === "photo") {
@@ -289,8 +329,13 @@ function frame(now: number) {
 			camera.lookAt(p.x, y + 0.8, p.z);
 		}
 		const region = district(x, z);
+		if (page === "drive" && now - lastSave > 4500) {
+			persist();
+			lastSave = now;
+		}
+
 		garage = region * 5 + 4;
-		if (!save.visited[region]) {
+		if (page === "drive" && !save.visited[region]) {
 			save.visited[region] = 1;
 			save.credits += 300;
 			save.earned += 300;
@@ -306,6 +351,8 @@ function frame(now: number) {
 						region
 					],
 		);
+		if (!race?.hunt && region !== 5)
+			fog.color.lerp(daylight, 0.46 * Math.max(0, -Math.cos(now / 70000)));
 		scene.background = fog.color;
 		track(race, pose, now);
 		const perf = document.getElementById("perf");
@@ -328,6 +375,16 @@ function frame(now: number) {
 				: near() >= 0
 					? "F · Start " + events[near()].name
 					: "WASD Drive　 Space Drift　 Shift Boost　 C Camera　 M Map　 P Photo　 R Reset　 Esc Pause";
+		if (hint && !race && atlas.destination >= 0) {
+			const [tx, tz] = nodes[atlas.destination],
+				distance = Math.hypot(tx - p.x, tz - p.z);
+			if (distance < 20) atlas.destination = -1;
+			else
+				hint.textContent =
+					"Navigation · " +
+					Math.round(distance) +
+					" m direct　 /　 Follow yellow line";
+		}
 		const hud = document.getElementById("speed");
 		if (hud)
 			hud.textContent =
@@ -337,7 +394,8 @@ function frame(now: number) {
 				"\nN₂O " +
 				Math.round(p.n) +
 				"%  ·  HP " +
-				Math.round(p.hp);
+				Math.round(p.hp) +
+				(p.hp < 35 ? " · CRITICAL" : "");
 	}
 	camera.updateProjectionMatrix();
 	renderer.render(scene, camera);
@@ -345,7 +403,8 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame);
 window.onpointermove = (e) => {
-	if (e.buttons) angle += e.movementX * 0.01;
+	if (e.buttons && ["photo", "garage"].includes(useUI.getState().page))
+		angle += e.movementX * 0.01;
 };
 function App() {
 	const { page } = useUI();
@@ -359,6 +418,7 @@ function App() {
 			{name}
 		</button>
 	);
+	const paintCount = save.heat >= 5 ? 8 : save.wins > 0 ? 7 : 6;
 	const back = button("Back", () => go("home"));
 	const difficulty = button(
 		"Difficulty · " + modes[multipliers.indexOf(save.difficulty)],
@@ -525,10 +585,14 @@ function App() {
 					<>
 						<p>Vanta Security　 /　 Best heat {save.heat}</p>
 						{button("Start pursuit", () => start(arena))}
-						{button("0" + heat + " · " + heatNames[heat - 1], () => {
-							heat = (heat % Math.min(5, save.heat + 1)) + 1;
-							redraw();
-						})}
+						{button(
+							"0" + heat + " · " + heatNames[heat - 1],
+							() => {
+								heat = (heat % Math.min(5, save.heat + 1)) + 1;
+								redraw();
+							},
+							!save.heat,
+						)}
 						{button(events[arena].name, () => {
 							arena = arena === 16 ? 17 : 16;
 							redraw();
@@ -569,7 +633,7 @@ function App() {
 				{page === "result" && (
 					<>
 						<p>
-							{race?.name}　 {race?.time.toFixed(2)} s
+							{race?.name}　 {Math.max(0, race?.time || 0).toFixed(2)} s
 						</p>
 						<p>
 							{race?.hunt
@@ -615,7 +679,7 @@ function App() {
 						{button(
 							"Paint　 /　 " + (save.paint[selected] + 1),
 							() => {
-								save.paint[selected] = (save.paint[selected] + 1) % 6;
+								save.paint[selected] = (save.paint[selected] + 1) % paintCount;
 								redraw();
 							},
 							!owned,
@@ -688,7 +752,12 @@ function App() {
 							<br />
 							Escapes {save.escapes}/{save.attempts} · Captures {save.captures}
 							<br />
-							Best heat {save.heat} · Survival {save.longest.toFixed(1)}s
+							Best heat {save.heat} · Survival {save.longest.toFixed(1)}s<br />
+							{save.wins > 0 && "First ignition · Gold paint"}
+							<br />
+							{save.heat >= 3 && "Lockdown survivor"}
+							<br />
+							{save.heat >= 5 && "Blackout legend · Ice paint"}
 						</p>
 						{back}
 						{events.map((e, i) => (

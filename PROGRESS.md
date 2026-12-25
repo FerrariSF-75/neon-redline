@@ -24,3 +24,6 @@ Single RAF and 120 Hz loop confirmed. Previously sampled unsmoothed ticks, adjus
 
 ## Events and MANHUNT
 Repaired disconnected center spokes and finish tie handling uncovered by event tests. 12 cases pass. Local production Chrome sample measured 60.9 FPS over 60 frames. Checked steering, map, sprint start and stationary Patrol capture after 23.4 s with persisted statistics. Reviewed screenshots and hid nearby discovery beams to prevent camera obstruction. Pursuit score could not be saved after recovery.
+
+## Tuning and streaming
+Added a downtown rotary, pooled rain and tire effects, a warning drone, damage feedback and timed saves. Calibrated pressure against ten identical scenario seeds on Nightmare with an upgraded car. The objective controller escaped once and the centerline controller never escaped. Tested other vehicles in Patrol. Measured 57.4 FPS over a later 60-frame sample. Reviewed all six district views and Blackout. No human difficulty certification.

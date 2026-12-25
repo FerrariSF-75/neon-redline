@@ -96,6 +96,23 @@ for (const [i, [x, z]] of centers.entries()) {
 			18,
 		);
 }
+// A four-entry rotary fills the north-west quarter of downtown.
+const rotary: Point = [-215, 620];
+const ring = (a: number): Point => [
+	rotary[0] + 96 * Math.sin(a),
+	rotary[1] - 96 * Math.cos(a),
+];
+for (let i = 0; i < 4; i++) nodes.push(ring((i * Math.PI) / 2));
+for (let i = 0; i < 4; i++)
+	connect(
+		30 + i,
+		30 + ((i + 1) % 4),
+		[1, 2, 3].map((j) => ring(((i + j / 4) * Math.PI) / 2)),
+		14,
+	);
+connect(24, 32, [[-139, 810]]);
+connect(23, 33, [[-405, 667]]);
+connect(20, 30, [[-154, 410]]);
 export function nearest(x: number, z: number) {
 	let best = Infinity,
 		X = x,

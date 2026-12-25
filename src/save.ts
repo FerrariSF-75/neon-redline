@@ -14,6 +14,8 @@ export const colors = [
 	"#eeeeff",
 	"#733bff",
 	"#252632",
+	"#ffd246",
+	"#a4faff",
 ];
 const fresh = () => ({
 	version: 1,
@@ -52,6 +54,8 @@ export function parse(raw: string) {
 		input.legacy = input.best;
 		delete input.best;
 	}
+	if (input.mapVersion === undefined && input.difficulty === 1.2)
+		input.difficulty = 1.25;
 	const data = Object.fromEntries(
 		Object.entries(fresh()).map(([k, v]) => [k, input[k] ?? v]),
 	);
@@ -81,7 +85,7 @@ export function parse(raw: string) {
 		data.volume > 100 ||
 		!Number.isInteger(data.quality) ||
 		data.quality > 2 ||
-		data.difficulty < 0.5 ||
+		![0.8, 1, 1.13, 1.25, 1.4].includes(data.difficulty) ||
 		data.difficulty > 2
 	)
 		throw Error("Invalid values");
@@ -97,6 +101,7 @@ function load() {
 export const save = load();
 export function persist() {
 	try {
+		if (typeof localStorage === "undefined") return;
 		localStorage.setItem("neon1", JSON.stringify(save));
 	} catch {
 		console.warn("Local save unavailable");

@@ -36,7 +36,7 @@ function event(name: string, kind: Kind, ids: number[], rating: number) {
 export const events = [
 	event("Pulse", "Sprint", [20, 21, 24, 22], 1),
 	event("Glass halo", "Circuit", [5, 6, 7, 8, 5], 2),
-	event("Portside", "Sprint", [18, 15, 16, 23, 20], 2),
+	event("Portside", "Sprint", [18, 15, 16, 23, 33, 30, 20], 2),
 	event("Ironworks", "Circuit", [10, 11, 14, 12, 13, 10], 3),
 	event("Subzero", "Trial", [25, 26, 27, 29], 2),
 	event("Switchback", "Drift", [3, 2, 1, 4], 3),
@@ -96,12 +96,13 @@ export function begin(
 		tokens: 0,
 		required: Math.min(13, 2 + heat + level + (hard ? 1 : 0)),
 		pressure: 0,
+		stale: 0,
 		unbanked: 0,
 		phase: random() * 6,
 		quota: Math.ceil(e.line.length * 0.95 * difficulty),
 		zones: e.path.map((_, i) => ({
 			lane: (random() - 0.5) * 16,
-			hazard: i > 1 && random() < 0.1 + heat * 0.105,
+			hazard: i > 1 && i % 3 !== 0 && random() < 0.12 + heat * 0.1,
 			repair: i % Math.max(5, 5 + heat + level) === 0,
 		})),
 	};
@@ -136,14 +137,18 @@ function director(r: Race, p: Driver, dt: number) {
 		return Math.hypot(b.x - p.x, b.z - p.z) < 12;
 	}).length;
 	r.pressure = (surge ? 1 : 0.29) * (1 + t / 100) * (r.hard ? 1.25 : 1);
+	r.stale += dt;
+	const drone = h >= 3 && surge && Math.sin(t * 1.7 + r.phase) > 0.35;
 	const risk =
-		(near * (0.95 + 0.38 * h) +
+		(Math.min(near, 2) * (0.72 + 0.18 * h) +
+			(drone ? 1 : 0) +
+			Math.max(0, r.stale - 4) * 2 +
 			Math.max(0, 15 - Math.abs(p.v)) * 0.39 +
 			(100 - p.hp) * 0.033) *
 		r.pressure;
 	r.capture = Math.max(
 		0,
-		r.capture + dt * ((risk - 0.6) * (0.85 + level * 0.18) + 0.17 * h),
+		r.capture + dt * ((risk - 0.6) * (0.85 + level * 0.095) + 0.17 * h),
 	);
 	r.unbanked = Math.floor(
 		(t * 18 + r.tokens * 105) *
@@ -171,7 +176,12 @@ export function update(r: Race, p: Driver, dt: number) {
 		const target = r.hunt
 			? Math.max(
 					0,
-					p.v + (r.progress - b.s) * 25 - 13 + r.heat * 3 + r.level * 2,
+					p.v +
+						(r.progress - b.s) * 29 -
+						8 +
+						r.heat * 1.4 +
+						r.level +
+						Math.sin(r.time + i) * 6,
 				)
 			: (b.pace / (1 + bend * 2.4)) *
 				(1 + 0.045 * Math.sin(r.time * 0.9 + i * 3));
@@ -203,7 +213,11 @@ export function update(r: Race, p: Driver, dt: number) {
 		r.bots.sort((a, b) => b.s - a.s).pop();
 		r.knockouts++;
 	}
-	if (distance > (r.hunt ? 13 : 20)) return;
+	const gate = point(r.path, r.next - 0.5);
+	const longitudinal =
+		(x - p.x) * Math.sin(gate.a) - (z - p.z) * Math.cos(gate.a);
+	if (distance > 21 || longitudinal > (r.hunt ? 2 : 8)) return;
+	r.stale = 0;
 	if (r.hunt) {
 		const zone = r.zones[r.next],
 			target = point(r.path, r.next, zone.lane);
@@ -211,19 +225,19 @@ export function update(r: Race, p: Driver, dt: number) {
 			Math.abs(
 				(target.x - p.x) * Math.cos(target.a) +
 					(target.z - p.z) * Math.sin(target.a),
-			) < (zone.hazard ? 6 : 11 - r.level * 0.7);
+			) < (zone.hazard ? 5 : 11 - r.level * 0.7);
 		if (zone.hazard && hit) {
-			p.hp = Math.max(0, p.hp - 6 - r.heat);
-			r.capture += 8;
+			p.hp = Math.max(0, p.hp - 3 - r.heat);
+			r.capture += 6;
 		}
 		if (!zone.hazard && hit) {
 			r.tokens++;
-			r.capture = Math.max(0, r.capture - 9 + r.heat);
+			r.capture = Math.max(0, r.capture - 11 - r.heat * 0.35);
 			if (zone.repair) {
 				p.hp = Math.min(100, p.hp + 25);
 				p.n = Math.min(100, p.n + 20);
 			}
-		} else if (!zone.hazard) r.capture += 1 + r.heat;
+		} else if (!zone.hazard) r.capture += 1 + r.heat * 0.65;
 		if (r.capture >= 100) return end(r, "Captured");
 		if (!p.hp) return end(r, "Disabled");
 	}

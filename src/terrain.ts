@@ -10,6 +10,27 @@ export const palette = [
 	"#ef465e",
 ];
 export function terrain(city: T.Group, towers: T.Material[]) {
+	const signs = palette.map((color, i) => {
+		const canvas = document.createElement("canvas");
+		canvas.width = 512;
+		canvas.height = 128;
+		const ctx = canvas.getContext("2d");
+		if (ctx) {
+			ctx.fillStyle = "#0a0920";
+			ctx.fillRect(0, 0, 512, 128);
+			ctx.fillStyle = color;
+			ctx.font = "italic 900 76px sans-serif";
+			ctx.fillText(
+				["ARC", "APEX   //", "FORGE", "MARINA", "VANTA", "SUB   09"][i],
+				24,
+				86,
+			);
+			ctx.fillRect(0, 110, 512, 6);
+		}
+		const map = new T.CanvasTexture(canvas);
+		map.colorSpace = T.SRGBColorSpace;
+		return new T.MeshBasicMaterial({ map });
+	});
 	const active = new Map<number, T.Group>(),
 		cube = new T.BoxGeometry(),
 		steel = flat("#10142a"),
@@ -119,6 +140,9 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 				block(steel, u, v, 1, 37, 11, 37);
 				block(light, u, v, 5, 37.2, 0.44, 37.2);
 				block(light, u + 17.5, v + 17.5, h / 2, 0.6, h, 0.6);
+				if (h > 28 && random() < 0.38) {
+					block(signs[d], u, v, 13, 35.5, 8, 35.5);
+				}
 				if (d === 2) {
 					block(steel, u, v, h, 5, 48, 5);
 					block(light, u, v, h + 22, 6, 1, 6);
@@ -130,6 +154,14 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 				const a = Math.atan2(u - e.path[k - 1][0], e.path[k - 1][1] - v);
 				if (d === 5 && v > 890 && u > 1380)
 					block(k % 5 ? steel : light, u, v, 10, 48, k % 5 ? 1 : 1.25, 7, a);
+				if (d === 1 && k % 15 === 0) block(light, u, v, 18, 48, 0.55, 0.7, a);
+				if (d === 3 || d === 1)
+					for (const side of [-1, 1]) {
+						const U = u + side * Math.cos(a) * (e.width + 2),
+							V = v + side * Math.sin(a) * (e.width + 2);
+						if (nearest(U, V).clearance > 1.5)
+							block(light, U, V, 0.7, 0.3, 0.25, 6.3, a);
+					}
 				if (k % 5) return;
 				for (const side of [-1, 1]) {
 					const U = u + side * Math.cos(a) * (e.width + 3),
@@ -150,6 +182,8 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 		return tile;
 	}
 	return (x: number, z: number, quality: number) => {
+		const pending: { u: number; v: number; id: number; distance: number }[] =
+			[];
 		const i = Math.floor(x / 400),
 			j = Math.floor(z / 400),
 			keep = new Set<number>();
@@ -162,8 +196,19 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 					continue;
 				const id = u * 100 + v;
 				keep.add(id);
-				if (!active.has(id)) active.set(id, build(u, v));
+				if (!active.has(id))
+					pending.push({
+						u,
+						v,
+						id,
+						distance: Math.hypot(x - u * 400 - 200, z - v * 400 - 200),
+					});
 			}
+		// Load close tiles immediately, then budget one distant tile per frame.
+		pending.sort((a, b) => a.distance - b.distance);
+		for (const [index, item] of pending.entries())
+			if (index === 0 || item.distance < 365)
+				active.set(item.id, build(item.u, item.v));
 		for (const [id, tile] of active)
 			if (!keep.has(id)) {
 				city.remove(tile);
