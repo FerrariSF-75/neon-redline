@@ -1,3 +1,5 @@
+import { atlas, selectMap } from "./map";
+import { modes, multipliers, heatNames, end } from "./race";
 import { nearest, nodes, height, district, districts, route } from "./roads";
 import { createRoot } from "react-dom/client";
 import { create } from "zustand";
@@ -26,7 +28,10 @@ if (!document.createElement("canvas").getContext("webgl2")) {
 }
 const { stream, renderer, scene, camera, city, bay, auto } = world();
 const useUI = create(() => ({ page: "home" }));
-const go = (page: string) => useUI.setState({ page });
+const go = (page: string) => {
+	if (useUI.getState().page === "drive") persist();
+	useUI.setState({ page });
+};
 let p = spawn(),
 	k: Record<string, boolean> = {},
 	view = 0,
@@ -41,7 +46,28 @@ let race: Race | null = null,
 	selected = save.car,
 	angle = 0;
 let engine: OscillatorNode, gain: GainNode;
+let heat = 1,
+	arena = 16,
+	hard = false,
+	fromHome = false;
 let garage = 24;
+let rain = false;
+function visit() {
+	return Math.hypot(p.x - nodes[garage][0], p.z - nodes[garage][1]) < 22;
+}
+function finish() {
+	if (!race) return;
+	save.integrity = p.hp;
+	result = reward(race);
+	go("result");
+}
+function abandon() {
+	if (race?.hunt && !race.done) {
+		end(race, "Abandoned");
+		finish();
+	} else go("home");
+}
+
 function reset() {
 	const [x, z] = race ? race.path[race.next - 1] : nodes[garage];
 	const next = race ? race.path[race.next] : route([garage, garage - 4])[1];
@@ -52,6 +78,7 @@ function reset() {
 		p.n = n;
 		p.hp = hp;
 	}
+	p.hp = hp;
 	if (next) p.a = Math.atan2(next[0] - x, z - next[1]);
 	prev = { ...p };
 	acc = 0;
@@ -68,8 +95,10 @@ function start(id = -1) {
 		engine.connect(gain).connect(ctx.destination);
 		engine.start();
 	}
-	race = id < 0 ? null : begin(id, save.difficulty);
+	race = id < 0 ? null : begin(id, save.difficulty, heat, hard);
 	p = spawn();
+	p.hp = save.integrity;
+	fromHome = false;
 	reset();
 	go("drive");
 }
@@ -94,12 +123,24 @@ window.onkeydown = (e) => {
 	const { page } = useUI.getState();
 	if (e.code === "Escape")
 		go(page === "drive" ? "pause" : page === "pause" ? "drive" : "home");
-	if (page === "map" || page === "photo") {
+	if (page === "map") {
+		go(fromHome ? "home" : "drive");
+		return;
+	}
+	if (page === "photo") {
 		go("drive");
 		return;
 	}
 	if (page !== "drive") return;
-	if (e.code === "KeyF" && !race && near() >= 0) start(near());
+	if (e.code === "KeyF" && !race) {
+		if (visit()) {
+			selected = save.car;
+			go("garage");
+		} else if (near() >= 16) {
+			arena = near();
+			go("MANHUNT");
+		} else if (near() >= 0) start(near());
+	}
 	if (e.code === "KeyM") go("map");
 	if (e.code === "KeyP") go("photo");
 	if (e.code === "KeyR") reset();
@@ -147,6 +188,7 @@ function frame(now: number) {
 		gain.gain.value = page === "drive" ? save.volume * 0.001 : 0;
 	}
 	if (menu) {
+		(scene.fog as T.FogExp2).color.set("#412355");
 		auto.body.rotation.set(0, 0, 0);
 		auto.body.position.y = 0;
 		g.rotation.x = 0;
@@ -185,18 +227,16 @@ function frame(now: number) {
 						nearest,
 						id,
 						save.difficulty,
+						rain,
+						!!save.assist,
+						!!race?.hunt,
 					);
+				save.meters[id] += Math.abs(p.v) * step;
+				save.integrity = p.hp;
 				if (race) {
-					if (
-						race.id === 3 &&
-						Math.abs(p.z - race.path[race.next][1] - 41) < 1 &&
-						Math.abs(p.x + 120 - 9 * Math.sin(race.time * 2)) < 3
-					)
-						p.v *= 0.96;
 					update(race, p, step);
 					if (race.done) {
-						result = reward(race);
-						go("result");
+						finish();
 						break;
 					}
 				}
@@ -248,7 +288,26 @@ function frame(now: number) {
 			);
 			camera.lookAt(p.x, y + 0.8, p.z);
 		}
-		track(race, p);
+		const region = district(x, z);
+		garage = region * 5 + 4;
+		if (!save.visited[region]) {
+			save.visited[region] = 1;
+			save.credits += 300;
+			save.earned += 300;
+			persist();
+		}
+		rain = Math.sin(now / 32000) < -0.42;
+		const fog = scene.fog as T.FogExp2;
+		fog.density = rain ? 0.006 : 0.004;
+		fog.color.set(
+			race?.heat === 5 && race.hunt
+				? "#551328"
+				: ["#30294d", "#203462", "#512d29", "#14455a", "#392345", "#421932"][
+						region
+					],
+		);
+		scene.background = fog.color;
+		track(race, pose, now);
 		const perf = document.getElementById("perf");
 		if (perf && now - stamp > 600) {
 			perf.textContent =
@@ -264,8 +323,9 @@ function frame(now: number) {
 		}
 		const hint = document.getElementById("hint");
 		if (hint && !race)
-			hint.textContent =
-				near() >= 0
+			hint.textContent = visit()
+				? "F · Garage / repair"
+				: near() >= 0
 					? "F · Start " + events[near()].name
 					: "WASD Drive　 Space Drift　 Shift Boost　 C Camera　 M Map　 P Photo　 R Reset　 Esc Pause";
 		const hud = document.getElementById("speed");
@@ -300,15 +360,116 @@ function App() {
 		</button>
 	);
 	const back = button("Back", () => go("home"));
+	const difficulty = button(
+		"Difficulty · " + modes[multipliers.indexOf(save.difficulty)],
+		() => {
+			save.difficulty =
+				multipliers[(multipliers.indexOf(save.difficulty) + 1) % 5];
+			redraw();
+		},
+	);
+	const explored = save.visited.filter(Boolean).length;
+	const record = (i: number) =>
+		save.best[i]
+			? save.best[i].toFixed(i >= 16 || events[i].kind === "Drift" ? 0 : 1) +
+				(i >= 16 ? " rings" : events[i].kind === "Drift" ? " pts" : " s")
+			: "—";
+	if (page === "map") {
+		const i = atlas.selected,
+			e = events[i],
+			g = i - 18;
+		return (
+			<div className="atlas">
+				<canvas
+					id="map"
+					className="map"
+					width="1000"
+					height="1000"
+					onWheel={(ev) => {
+						ev.preventDefault();
+						atlas.zoom = Math.max(
+							1,
+							Math.min(5, atlas.zoom - ev.deltaY * 0.003),
+						);
+					}}
+					onPointerMove={(ev) => {
+						if (ev.buttons) {
+							atlas.x -=
+								(ev.movementX * 4000) /
+								ev.currentTarget.clientWidth /
+								atlas.zoom;
+							atlas.z -=
+								(ev.movementY * 4000) /
+								ev.currentTarget.clientHeight /
+								atlas.zoom;
+						}
+					}}
+					onClick={(ev) => {
+						selectMap(ev.nativeEvent);
+						redraw();
+					}}
+				/>
+				<section>
+					<b>Vanta City / {explored} of 6 districts</b>
+					<h2>{e?.name || districts[g]}</h2>
+					<p>
+						{e ? e.kind + " · " + e.rating + "/5 · PB " + record(i) : "Garage"}
+					</p>
+					<p>
+						Pink · Event
+						<br />
+						Amber · Manhunt
+						<br />
+						Cyan · Garage
+					</p>
+					{button("Next marker", () => {
+						atlas.selected = (i + 1) % 24;
+						redraw();
+					})}
+					{!race &&
+						button("Navigate", () => {
+							atlas.destination = e ? e.ids[0] : g * 5 + 4;
+							atlas.last = -1000;
+							if (fromHome) start();
+							else go("drive");
+						})}
+					{!race &&
+						(e
+							? button(
+									e.kind === "Manhunt" ? "Configure hunt" : "Start event",
+									() => {
+										if (i >= 16) {
+											arena = i;
+											go("MANHUNT");
+										} else start(i);
+									},
+								)
+							: button(
+									save.visited[g] ? "Fast travel" : "Discover first",
+									() => {
+										garage = g * 5 + 4;
+										start();
+									},
+									!save.visited[g],
+								))}
+					{button("Close map", () => go(fromHome ? "home" : "drive"))}
+					<p>Drag · Pan　 Scroll · Zoom</p>
+				</section>
+			</div>
+		);
+	}
 	if (page === "photo") return null;
-	if (page === "drive" || page === "map")
+	if (page === "drive")
 		return (
 			<>
 				<aside>Vanta City　 /　 Neon district</aside>
 				<footer id="hint" />
 				<div id="info" />
+				{race?.hunt && (
+					<div id="hunt" className={save.reduced ? "" : "pulse"} />
+				)}
 				{stats && <div id="perf" />}
-				<canvas id="map" width="220" height="220" className={page} />
+				<canvas id="map" width="320" height="320" className={page} />
 				<strong id="speed" />
 			</>
 		);
@@ -317,7 +478,7 @@ function App() {
 		rep = selected * 50,
 		level = save.engine[selected];
 	return (
-		<main>
+		<main className={page === "MANHUNT" ? "security" : ""}>
 			<header>
 				<b>{"///"}</b>　 VANTA CITY　 <span> /　 NIGHT SESSION</span>
 			</header>
@@ -333,26 +494,76 @@ function App() {
 							<br />
 							<em>REDLINE</em>
 						</h1>
-						{button("Quick race", () => start(0))}
+						{button("Continue career", () =>
+							start(
+								events.findIndex(
+									(e, i) => !save.best[i] && e.kind !== "Manhunt",
+								),
+							),
+						)}
 						{button("Free roam", () => start())}
-						{button("Events", () => go("events"))}
+						{button("MANHUNT", () => go("MANHUNT"))}
+						{button("Quick race", () => start(0))}
+						{button("World map", () => {
+							race = null;
+							fromHome = true;
+							p = spawn(...nodes[garage]);
+							prev = { ...p };
+							go("map");
+						})}
 						{button("Garage", () => {
 							selected = save.car;
 							go("garage");
 						})}
 						{button("Settings", () => go("settings"))}
-						{button("Records", () => go("records"))}
+						{button("Statistics", () => go("statistics"))}
 					</>
 				) : (
-					<h2>
-						{page === "result" ? (race?.won ? "Victory" : "Run over") : page}
-					</h2>
+					<h2>{page === "result" ? race?.outcome : page}</h2>
+				)}
+				{page === "MANHUNT" && (
+					<>
+						<p>Vanta Security　 /　 Best heat {save.heat}</p>
+						{button("Start pursuit", () => start(arena))}
+						{button("0" + heat + " · " + heatNames[heat - 1], () => {
+							heat = (heat % Math.min(5, save.heat + 1)) + 1;
+							redraw();
+						})}
+						{button(events[arena].name, () => {
+							arena = arena === 16 ? 17 : 16;
+							redraw();
+						})}
+						{difficulty}
+						{button(
+							cars[save.car],
+							() => {
+								save.car =
+									save.owned[
+										(save.owned.indexOf(save.car) + 1) % save.owned.length
+									];
+								redraw();
+							},
+							save.owned.length < 2,
+						)}
+						{button(hard ? "Surge ×1.4" : "Standard pressure", () => {
+							hard = !hard;
+							redraw();
+						})}
+						<p>
+							Survive the timer · Collect rings
+							<br />
+							Avoid red fields · Green repairs
+							<br />
+							Win to unlock the next heat
+						</p>
+						{back}
+					</>
 				)}
 				{page === "pause" && (
 					<>
 						{button("Resume", () => go("drive"))}
 						{button("Restart", () => start(race?.id))}
-						{button("Main menu", () => go("home"))}
+						{button(race?.hunt ? "Abandon" : "Main menu", abandon)}
 					</>
 				)}
 				{page === "result" && (
@@ -360,30 +571,15 @@ function App() {
 						<p>
 							{race?.name}　 {race?.time.toFixed(2)} s
 						</p>
-						<p>{result}</p>
-						{button("Restart", () => start(race?.id))}
-						{back}
-					</>
-				)}
-				{page === "events" && (
-					<>
-						{events.map((e, i) =>
-							button(
-								e.name +
-									(save.rep < e.rep
-										? " · " + e.rep + " REP"
-										: e.limit
-											? " · " + e.limit + "s"
-											: ""),
-								() => start(i),
-								save.rep < e.rep,
-							),
-						)}
 						<p>
-							Pass each gate in order
-							<br />
-							Avoid red beams in Blackout
+							{race?.hunt
+								? race.won
+									? "Rewards banked"
+									: "Pending rewards reduced"
+								: ""}
+							　{result}
 						</p>
+						{button("Restart", () => start(race?.id))}
 						{back}
 					</>
 				)}
@@ -433,6 +629,15 @@ function App() {
 							},
 							!owned || level >= 3 || save.credits < 600,
 						)}
+						{button(
+							"Repair · " + Math.floor(save.integrity) + "%",
+							() => {
+								save.integrity = 100;
+								p.hp = 100;
+								redraw();
+							},
+							save.integrity >= 100,
+						)}
 						<p>Drag to rotate</p>
 						{back}
 					</>
@@ -450,14 +655,15 @@ function App() {
 							save.volume = (save.volume + 25) % 125;
 							redraw();
 						})}
-						{button(
-							"Rivals · " + (save.difficulty * 100).toFixed() + "%",
-							() => {
-								save.difficulty =
-									save.difficulty >= 1.2 ? 0.8 : save.difficulty + 0.2;
-								redraw();
-							},
-						)}
+						{difficulty}
+						{button("Steering assist · " + (save.assist ? "On" : "Off"), () => {
+							save.assist = 1 - save.assist;
+							redraw();
+						})}
+						{button("Reduced motion · " + (save.reduced ? "On" : "Off"), () => {
+							save.reduced = 1 - save.reduced;
+							redraw();
+						})}
 						{button("Performance HUD · " + (stats ? "On" : "Off"), () => {
 							stats = !stats;
 							redraw();
@@ -468,15 +674,26 @@ function App() {
 						{back}
 					</>
 				)}
-				{page === "records" && (
+				{page === "statistics" && (
 					<>
 						<p>
 							{save.wins} wins　 /　 {save.runs} runs
 						</p>
+						<p>
+							{(save.meters.reduce((a, b) => a + b, 0) / 1000).toFixed(1)} km ·{" "}
+							{explored}/6 districts
+							<br /> {save.earned} CR earned · Drift {Math.floor(save.drift)}
+							<br />
+							Favorite · {cars[save.meters.indexOf(Math.max(...save.meters))]}
+							<br />
+							Escapes {save.escapes}/{save.attempts} · Captures {save.captures}
+							<br />
+							Best heat {save.heat} · Survival {save.longest.toFixed(1)}s
+						</p>
+						{back}
 						{events.map((e, i) => (
 							<p key={e.name}>
-								{e.name}　{" "}
-								<b>{save.best[i] ? save.best[i].toFixed(2) + " s" : "—"}</b>
+								{e.name}　 <b>{record(i)}</b>
 							</p>
 						))}
 						{back}

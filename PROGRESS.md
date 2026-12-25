@@ -21,3 +21,6 @@ Single RAF and 120 Hz loop confirmed. Previously sampled unsmoothed ticks, adjus
 
 ## Road foundation
 53 spline edges link 30 nodes across six districts. Pinned spline endpoints after a floating point mismatch. Connectivity and clearance tests passed. Tiled height field and instanced scenery replace the grid. Legacy event definitions still require migration.
+
+## Events and MANHUNT
+Repaired disconnected center spokes and finish tie handling uncovered by event tests. 12 cases pass. Local production Chrome sample measured 60.9 FPS over 60 frames. Checked steering, map, sprint start and stationary Patrol capture after 23.4 s with persisted statistics. Reviewed screenshots and hid nearby discovery beams to prevent camera obstruction. Pursuit score could not be saved after recovery.

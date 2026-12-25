@@ -77,7 +77,7 @@ for (const [i, [x, z]] of centers.entries()) {
 	}
 	for (const j of i === 0 || i === 3 ? [0, 1, 3] : [0, 1, 2, 3]) {
 		const [u, v] = nodes[n + j];
-		connect(n + j, n, [
+		connect(n + j, n + 4, [
 			[
 				x + (u - x) * 0.52 + (j % 2 ? 0 : 67),
 				z + (v - z) * 0.55 + (j % 2 ? 52 : 0),

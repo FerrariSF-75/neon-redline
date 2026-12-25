@@ -1,112 +1,242 @@
 import type { Driver } from "./drive";
-export type Point = [number, number];
-const loop: Point[] = [
-	[0, 240],
-	[0, 120],
-	[0, 0],
-	[120, 0],
-	[240, 0],
-	[240, 120],
-	[240, 240],
-	[120, 240],
-	[0, 240],
+import { route, dist, type Point } from "./roads";
+export const rivals = ["Juno", "Rook", "Nyx"];
+export const modes = ["Rookie", "Street", "Pro", "Elite", "Nightmare"];
+export const multipliers = [0.8, 1, 1.13, 1.25, 1.4];
+export const heatNames = [
+	"Patrol",
+	"Alert",
+	"Lockdown",
+	"Overdrive",
+	"Blackout",
 ];
-export const events: {
-	name: string;
-	path: Point[];
-	pace: number;
-	rep: number;
-	limit: number;
-}[] = [
-	{
-		name: "Pulse sprint",
-		path: Array.from({ length: 8 }, (_, i) => [0, 360 - i * 120]),
-		pace: 33,
-		rep: 0,
-		limit: 0,
-	},
-	{ name: "Prism circuit", path: loop, pace: 21, rep: 0, limit: 0 },
-	{
-		name: "Axis time trial",
-		path: [
-			[120, 360],
-			[120, 240],
-			[120, 120],
-			[0, 120],
-			[-120, 120],
-			[-240, 120],
-		],
-		pace: 0,
-		rep: 0,
-		limit: 25,
-	},
-	{
-		name: "Security blackout",
-		path: [
-			[-120, 240],
-			[-120, 120],
-			[-120, 0],
-			[-120, -120],
-			[-120, -240],
-			[-120, -360],
-		],
-		pace: 0,
-		rep: 50,
-		limit: 17,
-	},
-	{
-		name: "Double voltage",
-		path: [...loop, ...loop.slice(1)],
-		pace: 25,
-		rep: 100,
-		limit: 0,
-	},
-];
-export function begin(id: number, difficulty = 1) {
-	const event = events[id];
+export const bonus = [1, 1.5, 2, 3, 5];
+type Kind =
+	"Circuit" | "Sprint" | "Trial" | "Drift" | "Elimination" | "Manhunt";
+function event(name: string, kind: Kind, ids: number[], rating: number) {
+	const line = route(ids);
+	const path = line.filter((_, i) => i % 10 === 0);
+	if (dist(path[path.length - 1], line[line.length - 1]) < 22) path.pop();
+	path.push(line[line.length - 1]);
+	const length = line.length * 6;
 	return {
-		...event,
+		name,
+		kind,
+		ids,
+		line,
+		path,
+		rating,
+		rep: 0,
+		limit:
+			kind === "Trial" || kind === "Drift"
+				? Math.ceil(length / (kind === "Drift" ? 18 : 27 + rating))
+				: 0,
+	};
+}
+export const events = [
+	event("Pulse", "Sprint", [20, 21, 24, 22], 1),
+	event("Glass halo", "Circuit", [5, 6, 7, 8, 5], 2),
+	event("Portside", "Sprint", [18, 15, 16, 23, 20], 2),
+	event("Ironworks", "Circuit", [10, 11, 14, 12, 13, 10], 3),
+	event("Subzero", "Trial", [25, 26, 27, 29], 2),
+	event("Switchback", "Drift", [3, 2, 1, 4], 3),
+	event("Afterimage", "Elimination", [22, 23, 20, 21, 22], 2),
+	event("Undertow", "Circuit", [16, 17, 18, 19, 16], 2),
+	event("Red shift", "Sprint", [7, 20, 24, 21, 28, 29], 4),
+	event("Foundry", "Drift", [13, 14, 10, 11, 12], 3),
+	event("Zenith", "Trial", [8, 9, 6, 5], 3),
+	event("Powerline", "Circuit", [0, 1, 2, 3, 0], 4),
+	event("Night ferry", "Trial", [17, 18, 15, 19], 1),
+	event("Spillway", "Drift", [27, 28, 25, 29], 3),
+	event("Dead signal", "Elimination", [6, 13, 12, 25, 28, 21], 5),
+	event("Crossfire", "Sprint", [2, 15, 16, 23, 24, 20, 7], 4),
+	event("Prism vault", "Manhunt", [23, 20, 21, 22, 23], 3),
+	event("Reactor", "Manhunt", [26, 27, 28, 25, 26], 5),
+];
+export function begin(
+	id: number,
+	difficulty = 1,
+	heat = 1,
+	hard = false,
+	random = Math.random,
+) {
+	const e = events[id],
+		hunt = e.kind === "Manhunt",
+		level = Math.max(0, multipliers.indexOf(difficulty));
+	const racers = ["Sprint", "Circuit", "Elimination"].includes(e.kind);
+	const bots = Array.from(
+		{ length: hunt ? Math.min(5, heat + 1) : racers ? 3 : 0 },
+		(_, i) => ({
+			s: hunt ? -2 - i * 0.65 : 0,
+			v: 0,
+			lane: [-5, 5, 10, -10, 0][i],
+			pace: (39 + e.rating * 2 - i * 2 + random() * 3) * difficulty,
+		}),
+	);
+	return {
+		...e,
 		id,
+		bots,
+		difficulty,
+		level,
+		heat,
+		hard,
+		hunt,
+		limit: hunt ? 36 + heat * 7 : e.limit / difficulty,
 		time: -3,
 		next: 1,
 		rank: 1,
-		done: false,
 		won: false,
-		speeds: event.pace
-			? [1, 0.93, 0.85].map((n) => n * event.pace * difficulty)
-			: [],
+		done: false,
+		outcome: "",
+		progress: 0,
+		score: 0,
+		knockouts: 0,
+		capture: 0,
+		tokens: 0,
+		required: Math.min(13, 2 + heat + level + (hard ? 1 : 0)),
+		pressure: 0,
+		unbanked: 0,
+		phase: random() * 6,
+		quota: Math.ceil(e.line.length * 0.95 * difficulty),
+		zones: e.path.map((_, i) => ({
+			lane: (random() - 0.5) * 16,
+			hazard: i > 1 && random() < 0.1 + heat * 0.105,
+			repair: i % Math.max(5, 5 + heat + level) === 0,
+		})),
 	};
 }
 export type Race = ReturnType<typeof begin>;
-export function rival(r: Race, i: number) {
-	const d = Math.max(0, r.time) * r.speeds[i];
-	const j = Math.min(Math.floor(d / 120), r.path.length - 2);
-	const [x, z] = r.path[j],
-		[u, v] = r.path[j + 1],
+export function point(path: Point[], s: number, lane = 0) {
+	const j = Math.min(Math.max(0, Math.floor(s)), path.length - 2),
+		t = s - j;
+	const [x, z] = path[j],
+		[u, v] = path[j + 1],
 		a = Math.atan2(u - x, z - v);
-	const t = Math.min(1, d / 120 - j),
-		lane = [-6, 4, 9][i];
 	return {
 		x: x + (u - x) * t + lane * Math.cos(a),
 		z: z + (v - z) * t + lane * Math.sin(a),
 		a,
-		d,
 	};
+}
+export function rival(r: Race, i: number) {
+	const b = r.bots[i];
+	return point(r.path, b.s, b.lane);
+}
+export function end(r: Race, outcome: string) {
+	r.done = true;
+	r.outcome = outcome;
+	r.won = outcome === "Victory" || outcome === "Escaped";
+}
+function director(r: Race, p: Driver, dt: number) {
+	const { heat: h, time: t, level } = r;
+	const surge = Math.sin(t * 0.67 + r.phase) > -0.35;
+	const near = r.bots.filter((_, i) => {
+		const b = rival(r, i);
+		return Math.hypot(b.x - p.x, b.z - p.z) < 12;
+	}).length;
+	r.pressure = (surge ? 1 : 0.29) * (1 + t / 100) * (r.hard ? 1.25 : 1);
+	const risk =
+		(near * (0.95 + 0.38 * h) +
+			Math.max(0, 15 - Math.abs(p.v)) * 0.39 +
+			(100 - p.hp) * 0.033) *
+		r.pressure;
+	r.capture = Math.max(
+		0,
+		r.capture + dt * ((risk - 0.6) * (0.85 + level * 0.18) + 0.17 * h),
+	);
+	r.unbanked = Math.floor(
+		(t * 18 + r.tokens * 105) *
+			bonus[h - 1] *
+			r.difficulty *
+			(r.hard ? 1.4 : 1),
+	);
+	if (p.hp <= 0) end(r, "Disabled");
+	else if (r.capture >= 100) end(r, "Captured");
+	else if (t >= r.limit)
+		end(r, r.tokens >= r.required ? "Escaped" : "Time expired");
 }
 export function update(r: Race, p: Driver, dt: number) {
 	if (r.done) return;
 	r.time += dt;
 	if (r.time < 0) return;
-	const [x, z] = r.path[r.next];
-	const distance = Math.hypot(p.x - x, p.z - z);
-	r.rank =
-		1 + r.speeds.filter((s) => s * r.time > r.next * 120 - distance).length;
-	if (r.limit && r.time > r.limit) {
-		r.done = true;
-		return;
+	const [x, z] = r.path[r.next],
+		distance = Math.hypot(p.x - x, p.z - z);
+	const segment = dist(r.path[r.next - 1], r.path[r.next]);
+	r.progress = r.next - Math.min(1, distance / segment);
+	for (const [i, b] of r.bots.entries()) {
+		const a = point(r.path, b.s),
+			future = point(r.path, b.s + 1.4);
+		const bend = 1 - Math.cos(future.a - a.a);
+		const target = r.hunt
+			? Math.max(
+					0,
+					p.v + (r.progress - b.s) * 25 - 13 + r.heat * 3 + r.level * 2,
+				)
+			: (b.pace / (1 + bend * 2.4)) *
+				(1 + 0.045 * Math.sin(r.time * 0.9 + i * 3));
+		b.v += Math.max(-32 * dt, Math.min((16 + i) * dt, target - b.v));
+		const index = Math.max(0, Math.min(r.path.length - 2, Math.floor(b.s)));
+		b.s = Math.min(
+			r.path.length - 1,
+			b.s + (dt * b.v) / dist(r.path[index], r.path[index + 1]),
+		);
+		b.lane +=
+			(Math.sin(r.time * (r.hunt ? 0.92 : 0.32) + i * 2.3) * 8 - b.lane) *
+			dt *
+			0.9;
 	}
-	if (distance < 14 && ++r.next === r.path.length) {
-		r.done = true;
-		r.won = r.rank === 1;
+	r.rank =
+		1 +
+		r.bots.filter((b) => b.s > r.progress || b.s === r.path.length - 1).length;
+	if (r.hunt) director(r, p, dt);
+	else if (r.limit && r.time > r.limit) end(r, "Time expired");
+	if (r.done) return;
+	if (p.slide && Math.abs(p.side) > 3) r.score += dt * Math.abs(p.side) * 8;
+	if (
+		r.kind === "Elimination" &&
+		r.knockouts < 2 &&
+		Math.max(r.progress, ...r.bots.map((b) => b.s)) >=
+			((r.knockouts + 1) * (r.path.length - 1)) / 3
+	) {
+		if (r.rank > r.bots.length) return end(r, "Eliminated");
+		r.bots.sort((a, b) => b.s - a.s).pop();
+		r.knockouts++;
+	}
+	if (distance > (r.hunt ? 13 : 20)) return;
+	if (r.hunt) {
+		const zone = r.zones[r.next],
+			target = point(r.path, r.next, zone.lane);
+		const hit =
+			Math.abs(
+				(target.x - p.x) * Math.cos(target.a) +
+					(target.z - p.z) * Math.sin(target.a),
+			) < (zone.hazard ? 6 : 11 - r.level * 0.7);
+		if (zone.hazard && hit) {
+			p.hp = Math.max(0, p.hp - 6 - r.heat);
+			r.capture += 8;
+		}
+		if (!zone.hazard && hit) {
+			r.tokens++;
+			r.capture = Math.max(0, r.capture - 9 + r.heat);
+			if (zone.repair) {
+				p.hp = Math.min(100, p.hp + 25);
+				p.n = Math.min(100, p.n + 20);
+			}
+		} else if (!zone.hazard) r.capture += 1 + r.heat;
+		if (r.capture >= 100) return end(r, "Captured");
+		if (!p.hp) return end(r, "Disabled");
+	}
+	if (++r.next === r.path.length) {
+		if (r.hunt) {
+			r.next = 1;
+			for (const b of r.bots) b.s -= r.path.length - 1;
+		} else
+			end(
+				r,
+				r.rank === 1 && (r.kind !== "Drift" || r.score >= r.quota)
+					? "Victory"
+					: "Finished",
+			);
 	}
 }

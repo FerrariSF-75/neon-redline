@@ -23,7 +23,21 @@ const fresh = () => ({
 	owned: [0],
 	paint: [0, 1, 2, 3, 4, 5],
 	engine: cars.map(() => 0),
-	best: cars.map(() => 0),
+	best: Array(18).fill(0) as number[],
+	legacy: cars.map(() => 0),
+	mapVersion: 2,
+	heat: 0,
+	attempts: 0,
+	escapes: 0,
+	captures: 0,
+	longest: 0,
+	earned: 0,
+	drift: 0,
+	meters: cars.map(() => 0),
+	visited: [0, 0, 0, 0, 1, 0],
+	assist: 1,
+	reduced: 0,
+	integrity: 100,
 	wins: 0,
 	runs: 0,
 	quality: 1,
@@ -34,6 +48,10 @@ export function parse(raw: string) {
 	const input = JSON.parse(raw);
 	if (!input || typeof input !== "object" || Array.isArray(input))
 		throw Error();
+	if (input.mapVersion === undefined) {
+		input.legacy = input.best;
+		delete input.best;
+	}
 	const data = Object.fromEntries(
 		Object.entries(fresh()).map(([k, v]) => [k, input[k] ?? v]),
 	);
@@ -42,7 +60,7 @@ export function parse(raw: string) {
 		if (
 			Array.isArray(val)
 				? !Array.isArray(item) ||
-					item.length > 6 ||
+					item.length > (key === "owned" ? 6 : val.length) ||
 					item.length < val.length ||
 					item.some((n) => !Number.isFinite(n) || n < 0)
 				: !Number.isFinite(item) || item < 0
@@ -51,6 +69,11 @@ export function parse(raw: string) {
 	}
 	if (
 		data.version !== 1 ||
+		data.mapVersion !== 2 ||
+		data.heat > 5 ||
+		!Number.isInteger(data.heat) ||
+		data.integrity > 100 ||
+		data.owned.some((n: number) => !cars[n]) ||
 		!cars[data.car] ||
 		!data.owned.includes(data.car) ||
 		data.paint.some((n: number) => !colors[n]) ||
@@ -80,14 +103,34 @@ export function persist() {
 	}
 }
 export function reward(r: Race) {
-	const cr = r.won ? 1000 + r.id * 250 : 250,
-		rep = r.won ? 50 : 10;
-	save.runs++;
+	const cr = r.hunt
+		? Math.floor(
+				r.unbanked * (r.won ? 1 : r.outcome === "Abandoned" ? 0 : 0.15),
+			)
+		: Math.floor((r.won ? 800 + 250 * r.rating : 130) * r.difficulty);
+	const rep = r.hunt ? (r.won ? r.heat * 65 : 0) : r.won ? 50 : 5;
+	if (r.hunt) {
+		save.attempts++;
+		save.longest = Math.max(save.longest, r.time);
+		if (r.outcome === "Captured") save.captures++;
+		if (r.won) {
+			save.escapes++;
+			save.heat = Math.max(save.heat, r.heat);
+			save.best[r.id] = Math.max(save.best[r.id], r.tokens);
+		}
+	} else {
+		save.runs++;
+		if (r.won) save.wins++;
+		if (r.next === r.path.length)
+			save.best[r.id] =
+				r.kind === "Drift"
+					? Math.max(r.score, save.best[r.id])
+					: Math.min(save.best[r.id] || Infinity, r.time);
+	}
+	save.drift = Math.max(save.drift, r.score);
+	save.earned += cr;
 	save.credits += cr;
 	save.rep += rep;
-	if (r.won) save.wins++;
-	if (r.next === r.path.length)
-		save.best[r.id] = Math.min(save.best[r.id] || Infinity, r.time);
 	persist();
 	return "+" + cr + " CR　 +" + rep + " REP";
 }

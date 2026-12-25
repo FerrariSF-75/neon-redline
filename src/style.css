@@ -200,3 +200,87 @@ button:hover:enabled {
 #info {
 	font-size: clamp(15px, 2vw, 28px);
 }
+section {
+	max-height: 78vh;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	min-width: 30vw;
+	padding-right: 1vw;
+}
+h1 {
+	margin-left: 1vw;
+	margin-bottom: 3vh;
+	font-size: min(5.6vw, 9vh);
+}
+button {
+	height: 5.55vh;
+	min-height: 33px;
+	font-size: clamp(15px, 2.5vh, 24px);
+}
+.atlas {
+	position: fixed;
+	inset: 0;
+	background: #060915;
+}
+.atlas #map.map {
+	width: min(66vw, 98vh);
+	height: auto;
+	border: 0;
+	background: #090f1c;
+	border-radius: 0;
+	inset: 50% 2vw auto auto;
+	transform: translateY(-50%);
+	cursor: crosshair;
+	touch-action: none;
+}
+.atlas section {
+	left: 3vw;
+	max-width: 30vw;
+	min-width: 0;
+}
+.atlas h2 {
+	font-size: 2vw;
+}
+.security {
+	background: linear-gradient(95deg, #160415 15%, #5608228a, transparent);
+}
+.security h2,
+.security b {
+	color: #ff3355;
+}
+.security button:first-of-type {
+	background: #ff3355;
+}
+#hunt {
+	position: absolute;
+	top: 3vh;
+	left: 50%;
+	transform: translateX(-50%);
+	font-size: clamp(13px, 1.55vw, 26px);
+	background: #36091ce8;
+	border-top: 3px solid #ff3151;
+	padding: 12px 2vw;
+	white-space: nowrap;
+}
+#hunt ~ #speed {
+	border-color: #ff2d78;
+}
+aside:has(~ #hunt) {
+	display: none;
+}
+.pulse {
+	animation: signal 2s infinite alternate;
+}
+@keyframes signal {
+	to {
+		box-shadow: 0 0 23px #ff004566;
+	}
+}
+#info {
+	top: 13vh;
+	background: #08091aa6;
+	padding: 4px 12px;
+}
+#info:empty {
+	display: none;
+}
