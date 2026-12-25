@@ -27,3 +27,6 @@ Repaired disconnected center spokes and finish tie handling uncovered by event t
 
 ## Tuning and streaming
 Added a downtown rotary, pooled rain and tire effects, a warning drone, damage feedback and timed saves. Calibrated pressure against ten identical scenario seeds on Nightmare with an upgraded car. The objective controller escaped once and the centerline controller never escaped. Tested other vehicles in Patrol. Measured 57.4 FPS over a later 60-frame sample. Reviewed all six district views and Blackout. No human difficulty certification.
+
+## Preview validation
+16 Vitest cases passed plus strict compilation and production bundling. Biome completed with non-blocking warnings. Browser coverage uses a disposable test profile for high heat and unlocked travel. An initial test fixture was overwritten by pagehide, fixed by loading the fixture before application startup. The main production deployment remains separate.

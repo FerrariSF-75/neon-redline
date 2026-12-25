@@ -1,6 +1,6 @@
-# Neon Redline 0.1
+# Neon Redline · MANHUNT preview
 
-[Play the public preview](https://neon-redline.pages.dev)
+[Play the previous public release](https://neon-redline.pages.dev)
 
 A single-player desktop WebGL 2 racing prototype set in Vanta City.
 
@@ -11,7 +11,9 @@ Use Node 24 and npm. Run these commands in the project folder.
     npm ci
     npm run dev
 
-Open the local URL printed by Vite. Select Quick Race and hold W through the countdown. Use Shift after starting to boost. Enter Events for corners and timed challenges. Slow down before an intersection, turn into the marked street and follow the teal map line. Reset at the previous checkpoint if stuck.
+Choose Free Roam for untimed exploration. Open World Map to select a pink race, amber MANHUNT arena or cyan garage. Drag to pan, scroll to zoom and select Navigate for the yellow route. A first district visit earns 300 CR and enables travel to its garage. Use Garage to repair low integrity.
+
+In MANHUNT, pass the gates in order, collect the required rings and survive until the timer ends. Green rings restore integrity and boost. Avoid the red field within each red gate. Pressure rises if you miss gates or stop progressing. Capture or failure retains 15% of pending credits, abandonment retains none. Clear each heat to unlock the next.
 
 | Input | Action |
 |---|---|

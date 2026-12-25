@@ -1,9 +1,13 @@
-# Game architecture
+# Vanta City preview architecture
 
-React renders menus on Zustand page transitions. The animation loop owns the Three.js scene, camera, audio, gamepad polling and imperative HUD updates. The garage uses a planar reflector. Seeded city meshes merge by material to reduce submissions. All streets follow a 120-unit grid.
+## Simulation
+The 120 Hz integrator in drive.ts owns vehicle state. Input sets throttle, yaw and braking targets. Mass, traction, rain, shoulder distance, drag, setup and condition influence acceleration and lateral velocity. Planar contacts project against the nearest spline envelope and remove outward normal speed. Damped pitch, roll and compression apply to the sprung body only. Wheel travel, camera heading and render position sample adjacent ticks. A single animation loop caps catch-up at 100 ms. Long stalls can slow game time.
 
-drive.ts advances at 120 Hz, rotating a forward and lateral velocity into world coordinates and resolving blocked cells. A frame contributes at most 100 ms, so prolonged stalls slow simulation. race.ts reads positions and advances only the current gate within 14 units. Opponents follow lane-offset polylines with constant pace. course.ts projects this state to gates, rival cars and a rotating map. Add axis-aligned 120-unit legs to the event array. Keep save records aligned by index and migrate them before reordering routes.
+## World
+roads.ts defines 34 nodes and 60 sampled Catmull-Rom edges. A spatial hash indexes short segments by 80-unit cells. Routing uses repeated edge relaxation from the nearest edge. Six regions share a continuous height function. terrain.ts draws layered road strokes on 400-unit height-field tiles. Window towers and street props share instanced geometry by material. The nearest tiles load first, distant work spreads across frames, and discarded tiles release geometry, instance buffers and textures. Roads currently have one height at each coordinate.
 
-save.ts uses localStorage because the versioned JSON is small. Missing fields inherit defaults. A malformed stored save falls back to a new career. Local records are editable and unsuitable for competitive ranking.
+## Events
+race.ts converts node sequences into dense map lines and ordered checkpoint paths. Rival speed responds to upcoming curvature. MANHUNT updates token and hazard zones, rival pressure, integrity, time, capture and unbanked rewards. course.ts synchronizes scene objects and telemetry. map.ts draws the same graph, player, competitors, navigation and checkpoints.
 
-For future online play, split the main loop into tick-indexed input and snapshot adapters, validate races and rewards on an authoritative server, use stable route IDs and versioned ghosts, then add authenticated saves with revision checks. Never trust imported credits or times for leaderboards.
+## Storage
+React and Zustand handle page transitions. save.ts stores a small versioned browser profile. Map version 2 preserves existing balances, vehicles and upgrades while archiving old route records separately. Race records use elapsed time, drift uses points and MANHUNT uses collected rings. No cross-origin synchronization. Export before changing hosts. Never trust local credits or times for online competition.

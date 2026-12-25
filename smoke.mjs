@@ -12,9 +12,12 @@ try {
 		process.exitCode = 1;
 	});
 	page.on("console", (m) => {
-		if (m.type() === "error") console.error(m.text());
+		if (m.type() === "error") {
+			console.error(m.text());
+			process.exitCode = 1;
+		}
 	});
-	await page.goto("http://localhost:4173");
+	await page.goto(process.env.GAME_URL || "http://localhost:4173");
 	const click = (name) =>
 		page.getByText(name, { exact: true }).click({ timeout: 5000 });
 	const shot = async (name) => {
@@ -23,46 +26,87 @@ try {
 	};
 	await shot("home");
 	await click("Free roam");
+	await shot("roam");
 	await page.keyboard.down("w");
-	await shot("drive");
+	await page.waitForTimeout(1500);
+	await page.keyboard.down("d");
+	await page.waitForTimeout(400);
+	await page.keyboard.up("d");
+	await shot("turn");
 	console.log(
-		"frame rate",
+		await page.locator("#speed").innerText(),
 		await page.evaluate(async () => {
-			const start = performance.now();
-			for (let i = 0; i < 15; i++) await new Promise(requestAnimationFrame);
-			return 15000 / (performance.now() - start);
+			const t = performance.now();
+			for (let i = 0; i < 60; i++) await new Promise(requestAnimationFrame);
+			return 60000 / (performance.now() - t);
 		}),
 	);
-	await page.keyboard.press("c");
-	await page.keyboard.press("m");
-	await shot("map");
-	await page.keyboard.press("m");
-	await page.keyboard.press("c");
-	await page.keyboard.press("c");
-	console.log(await page.locator("#speed").innerText());
 	await page.keyboard.up("w");
+	await page.keyboard.press("m");
+	await shot("atlas");
+	await click("Start event");
+	await shot("pulse");
 	await page.keyboard.press("Escape");
 	await click("Main menu");
-	await click("Quick race");
-	await page.keyboard.down("w");
-	await shot("race");
-	await page.getByText("Victory", { exact: true }).waitFor({ timeout: 120000 });
-	await shot("finish");
+	await click("MANHUNT");
+	await shot("hunter");
+	await click("Start pursuit");
+	await page.waitForTimeout(3700);
+	await shot("pursuit");
+	await page.getByText("Captured", { exact: true }).waitFor({ timeout: 60000 });
+	await shot("lost");
 	await click("Back");
-	await click("Garage");
-	await click("Engine 0 / 3　600 CR");
+	await click("Statistics");
+	await shot("stats");
 	await page.reload();
-	await click("Garage");
-	await shot("garage");
-	await page.getByText(/Engine 1/).waitFor();
+	await click("Statistics");
+	await page.getByText(/Captures 1/).waitFor({ timeout: 4000 });
+	await page.addInitScript(() => {
+		const data = JSON.parse(localStorage.getItem("neon1"));
+		Object.assign(data, {
+			car: 5,
+			owned: [0, 2, 5],
+			heat: 4,
+			integrity: 100,
+			difficulty: 1.4,
+			visited: [1, 1, 1, 1, 1, 1],
+		});
+		localStorage.setItem("neon1", JSON.stringify(data));
+	});
+	await page.reload();
+	await click("MANHUNT");
+	for (const name of [
+		"01 · Patrol",
+		"02 · Alert",
+		"03 · Lockdown",
+		"04 · Overdrive",
+	])
+		await click(name);
+	await click("Prism vault");
+	await click("Start pursuit");
+	await page.keyboard.down("w");
+	await page.waitForTimeout(5500);
+	await shot("blackout");
+	await page.keyboard.up("w");
+	await page.keyboard.press("Escape");
+	await click("Abandon");
 	await click("Back");
-	await click("Settings");
-	await click("Graphics · Medium");
-	await click("Engine volume · 25%");
-	await click("Back");
-	await click("Events");
-	await click("Prism circuit");
-	await shot("circuit");
+	for (const [district, x, y] of [
+		["outer", 0.185, 0.28],
+		["skyline", 0.5, 0.28],
+		["industry", 0.815, 0.28],
+		["pier", 0.185, 0.72],
+		["underground", 0.815, 0.72],
+	]) {
+		await click("World map");
+		const map = page.locator("#map");
+		const rect = await map.boundingBox();
+		await map.click({ position: { x: x * rect.width, y: y * rect.height } });
+		await click("Fast travel");
+		await shot(district);
+		await page.keyboard.press("Escape");
+		await click("Main menu");
+	}
 } finally {
 	await browser.close();
 }
