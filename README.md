@@ -1,5 +1,7 @@
 # Neon Redline 0.1
 
+[Play the public preview](https://neon-redline.pages.dev)
+
 A single-player desktop WebGL 2 racing prototype set in Vanta City.
 
 ![Garage](public/preview.jpg)

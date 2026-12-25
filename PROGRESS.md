@@ -10,4 +10,8 @@ Five routes, fixed pace rivals, ordered gates, timed security beam challenge, mi
 
 Six Vitest cases passed. Production Chrome smoke passed with free roam, camera and map input, pause, race victory, purchase, reload, graphics and volume controls and circuit start. Screenshots inspected. A 15-frame free-roam sample at 1200 × 750 measured 62.4 FPS. This is not a sustained hardware benchmark. Vite flags the single JavaScript chunk above 500 kB. Biome reports non-blocking diagnostics. Other engines, controllers, full circuits and backup dialogs remain unverified.
 
-Known limitations include camera clipping, repetitive streets, non-contact rivals and a shared chassis. See ROADMAP.md for scope cuts. GitHub and Cloudflare both presented sign-in screens. Publication approved but pending authentication. No public URLs or custom domain.
+Known limitations include camera clipping, repetitive streets, non-contact rivals and a shared chassis. See ROADMAP.md for scope cuts.
+
+## Phase 7 · public preview
+
+Published [source](https://github.com/FerrariSF-75/neon-redline) and [production](https://neon-redline.pages.dev). The main workflow passed. GitHub and Cloudflare are connected. Production Chrome smoke passed including sprint victory, engine upgrade persistence after reload, settings and circuit start. Verified HTTP redirect, HTTPS 200, security headers, gzip, immutable hashed asset caching and sitemap. No custom domain or search ownership verification. Next verify a separate preview build and complete the cross-browser checks.

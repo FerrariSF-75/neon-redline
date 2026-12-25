@@ -6,4 +6,4 @@
 4. Expand paint and engine choices into body kits and handling upgrades. Add chapters, achievements, daily challenges and ghosts.
 5. Add music when the generated file can be saved, richer effects, remapping, accessibility options and controller feedback.
 6. Test Safari, Firefox, Windows, controllers, save transfers and sustained frame pacing. Profile draw calls, add spatial chunks and split the renderer bundle.
-7. Authenticate providers, publish, verify production, then address approved domain and search verification.
+7. Verify branch previews, then address approved domain and search verification.

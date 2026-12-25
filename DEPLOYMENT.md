@@ -1,14 +1,8 @@
 # Publishing
 
-Local build only. No remote has been linked. With authorized GitHub CLI access and an unused repository name, run from main after confirming the intended owner.
+[Production](https://neon-redline.pages.dev) is served by Cloudflare Pages from [FerrariSF-75/neon-redline](https://github.com/FerrariSF-75/neon-redline). The project uses Git integration with main for production, Node 24, npm run build, output dist and SITE_URL set to https://neon-redline.pages.dev. No custom domain is attached.
 
-    gh auth login
-    gh repo create neon-redline --public --source=. --remote=origin --push
-    git push origin development --tags
-
-If a repository exists, inspect it first. Never force push. Review Actions checks before release.
-
-In Cloudflare Workers & Pages choose Pages Git integration. Authorize only neon-redline. Select main for production, development for preview, project root, Node 24, npm run build and dist. Keep the free plan. Set SITE_URL to the final HTTPS origin when known and rebuild for canonical and sitemap metadata. CF_PAGES_URL is the fallback. Keep credentials out of Vite and Git.
+Use development for changes. Review GitHub Actions and any Pages preview before merging to main. The CI workflow runs independently of the Pages build. Keep credentials out of Vite and Git.
 
 Check the deployment URL from the dashboard, HTTPS redirects, response headers, compressed assets, sitemap, social image and a complete race with persistence. Check the preview independently. For rollback use the previous successful production deployment in Pages and revert the faulty changes through a reviewed commit. Retain backwards-compatible save readers.
 
