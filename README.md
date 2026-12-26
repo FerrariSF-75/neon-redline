@@ -57,3 +57,9 @@ Day events reduce police heat. Night races raise heat and award 400 extra credit
 Progress is local to this browser. Career has its own Export and Import actions and storage slot, separate from arcade settings and garage data. Rematches upgrade each rival through four tuning levels and leave the chapter position unchanged.
 
 The Drift lab has two independent 45 m scoring challenges. Completed rings turn green and stay cleared for the session. R starts a fresh run.
+
+## Pursuit routes
+
+MANHUNT defaults to Shuffle. The route picker also offers Prism vault and Reactor. Shuffle selects one of 100 distinct circuits on the Vanta City road graph, excludes the last 40 choices in local storage, and varies start, direction and fields. Restart draws a new circuit. Career invitations and map markers retain their named courses.
+
+Press M to see the remaining route. Gold rings collect tokens, green repairs, white outlines the current gate, and red fields cut speed by 42%, drain up to 15 nitrous, cost 7 plus heat in HP and add 12 capture points. A field triggers once per lap. The final ring shares the launch point and appears in 3D after gate one. Shuffled runs count toward pursuit progression separately from the two named course records.

@@ -60,8 +60,12 @@ export function begin(
 	heat = 1,
 	hard = false,
 	random = Math.random,
+	course?: { ids: number[]; name: string },
 ) {
-	const e = events[id],
+	const e =
+			course && events[id].kind === "Manhunt"
+				? event(course.name, "Manhunt", course.ids, events[id].rating)
+				: events[id],
 		hunt = e.kind === "Manhunt",
 		level = Math.max(0, multipliers.indexOf(difficulty));
 	const racers = ["Sprint", "Circuit", "Elimination"].includes(e.kind);
@@ -105,6 +109,9 @@ export function begin(
 		score: 0,
 		knockouts: 0,
 		capture: 0,
+		fieldHits: 0,
+		warning: 0,
+		shuffled: !!course,
 		tokens: 0,
 		required: Math.min(13, 2 + heat + level + (hard ? 1 : 0)),
 		pressure: 0,
@@ -113,8 +120,13 @@ export function begin(
 		phase: random() * 6,
 		quota: Math.ceil(e.line.length * (4 + e.rating) * difficulty),
 		zones: e.path.map((_, i) => ({
+			spent: false,
 			lane: (random() - 0.5) * 10,
-			hazard: i > 1 && i % 3 !== 0 && random() < 0.12 + heat * 0.1,
+			hazard:
+				i < e.path.length - 1 &&
+				i > 1 &&
+				i % 3 !== 0 &&
+				random() < 0.12 + heat * 0.1,
 			repair: i % Math.max(5, 5 + heat + level) === 0,
 		})),
 	};
@@ -270,8 +282,11 @@ export function update(r: Race, p: Driver, dt: number) {
 	r.rank =
 		1 +
 		r.bots.filter((b) => b.s > r.progress || b.s === r.path.length - 1).length;
-	if (r.hunt) director(r, p, dt);
-	else if (r.limit && r.time > r.limit) end(r, "Time expired");
+	if (r.hunt) {
+		r.warning = Math.max(0, r.warning - dt);
+		hitFields(r, p);
+		director(r, p, dt);
+	} else if (r.limit && r.time > r.limit) end(r, "Time expired");
 	if (r.done) return;
 	if (r.kind === "Drift" && r.stale < 6) r.score += p.earned;
 	if (r.kind === "Drift") r.stale += dt;
@@ -301,10 +316,7 @@ export function update(r: Race, p: Driver, dt: number) {
 				(target.x - p.x) * Math.cos(target.a) +
 					(target.z - p.z) * Math.sin(target.a),
 			) < (zone.hazard ? 5 : 11 - r.level * 0.7);
-		if (zone.hazard && hit) {
-			p.hp = Math.max(0, p.hp - 3 - r.heat);
-			r.capture += 9;
-		}
+
 		if (!zone.hazard && hit) {
 			r.tokens++;
 			p.hp = Math.min(100, p.hp + 5);
@@ -320,6 +332,7 @@ export function update(r: Race, p: Driver, dt: number) {
 	if (++r.next === r.path.length) {
 		if (r.hunt) {
 			r.next = 1;
+			for (const zone of r.zones) zone.spent = false;
 			for (const b of r.bots) b.s -= r.path.length - 1;
 		} else
 			end(
@@ -361,4 +374,35 @@ export function guidance(r: Race, p: Driver) {
 			];
 	const angle = Math.atan2(tx - p.x, p.z - tz) - (p.a - p.slip);
 	return { index, missed, angle };
+}
+
+// Test the front, centre and rear against the actual 10 m field, even before its gate is current.
+function hitFields(r: Race, p: Driver) {
+	for (let i = r.next; i < r.zones.length; i++) {
+		const zone = r.zones[i];
+		if (!zone.hazard || zone.spent) continue;
+		const [x, z] = r.path[i];
+		if (Math.abs(x - p.x) > 14 || Math.abs(z - p.z) > 14) continue;
+		const target = point(r.path, i, zone.lane),
+			sin = Math.sin(target.a),
+			cos = Math.cos(target.a);
+		for (const f of [1.3, 0, -1.3]) {
+			const dx = p.x + Math.sin(p.a) * f - target.x,
+				dz = p.z - Math.cos(p.a) * f - target.z;
+			const side = Math.max(0, Math.abs(dx * cos + dz * sin) - 5);
+			const depth = Math.max(0, Math.abs(dx * sin - dz * cos) - 0.25);
+			if (side * side + depth * depth > 1.1) continue;
+			zone.spent = true;
+			r.warning = 1.35;
+			r.fieldHits++;
+			p.hp = Math.max(0, p.hp - 7 - r.heat);
+			p.v *= 0.58;
+			p.side *= 0.58;
+			p.hit = Math.max(p.hit, 0.4);
+			p.n = Math.max(0, p.n - 15);
+			p.boost = false;
+			r.capture += 12;
+			break;
+		}
+	}
 }

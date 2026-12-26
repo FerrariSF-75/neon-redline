@@ -39,25 +39,81 @@ export function course(city: T.Group) {
 		marker = new T.Object3D();
 	arrows.frustumCulled = false;
 	city.add(arrows);
-	const token = new T.Mesh(
-			new T.TorusGeometry(1.65, 0.21, 8, 24),
-			flat("#00ffac"),
-		),
-		barrier = box(
-			city,
-			new T.MeshBasicMaterial({
-				color: "#ff2244",
-				transparent: true,
-				opacity: 0.72,
-			}),
-			0,
-			0,
-			0,
-			10,
-			3,
-			0.5,
-		);
-	city.add(token);
+	const rings = new T.InstancedMesh(
+		new T.TorusGeometry(1.65, 0.21, 8, 24),
+		flat("#ffffff"),
+		128,
+	);
+	const fields = new T.InstancedMesh(
+		new T.BoxGeometry(10, 3, 0.5),
+		new T.MeshBasicMaterial({
+			color: "#ff1835",
+			transparent: true,
+			opacity: 0.82,
+		}),
+		128,
+	);
+	const frames = new T.InstancedMesh(new T.BoxGeometry(), flat("#ffffff"), 384);
+	const tint = new T.Color();
+	const layers = [rings, fields, frames];
+	for (const layer of layers) {
+		layer.frustumCulled = false;
+		layer.count = 0;
+		city.add(layer);
+	}
+	let displayed: Race | null = null,
+		lastGate = -1,
+		hits = -1;
+	function checkpoints(r: Race | null) {
+		for (const layer of layers) layer.visible = !!r?.hunt && !r.done;
+		if (
+			!r?.hunt ||
+			r.done ||
+			(displayed === r && lastGate === r.next && hits === r.fieldHits)
+		)
+			return;
+		displayed = r;
+		lastGate = r.next;
+		hits = r.fieldHits;
+		for (const layer of layers) layer.count = 0;
+		const matrix = new T.Matrix4();
+		function framePart(x: number, y: number, w: number, h: number) {
+			matrix
+				.makeScale(w, h, 0.18)
+				.setPosition(x, y, 0)
+				.premultiply(marker.matrix);
+			frames.setMatrixAt(frames.count, matrix);
+			frames.setColorAt(frames.count++, tint);
+		}
+		for (let i = r.next; i < r.path.length; i++) {
+			const zone = r.zones[i];
+			// The closing ring shares the spawn point and can cover the camera.
+			if (zone.spent || (r.next === 1 && i === r.path.length - 1)) continue;
+			const pos = point(r.path, i, zone.lane);
+			tint.set(zone.hazard ? "#ff2947" : zone.repair ? "#43ff94" : "#ffcb12");
+			marker.position.set(pos.x, height(pos.x, pos.z) + 1.75, pos.z);
+			marker.rotation.set(0, -pos.a, 0);
+			marker.updateMatrix();
+			const mesh = zone.hazard ? fields : rings;
+			mesh.setMatrixAt(mesh.count, marker.matrix);
+			if (!zone.hazard) rings.setColorAt(mesh.count, tint);
+			mesh.count++;
+			if (i === r.next) continue;
+			const [x, z] = r.path[i],
+				width = nearest(x, z).width + 1;
+			marker.position.set(x, height(x, z), z);
+			marker.rotation.set(0, -point(r.path, i - 0.5).a, 0);
+			marker.updateMatrix();
+			tint.multiplyScalar(0.65);
+			framePart(-width, 3, 0.16, 6);
+			framePart(width, 3, 0.16, 6);
+			framePart(0, 6, width * 2, 0.16);
+		}
+		for (const layer of layers) {
+			layer.instanceMatrix.needsUpdate = true;
+			if (layer.instanceColor) layer.instanceColor.needsUpdate = true;
+		}
+	}
 	const colors = ["#ff245d", "#f6a300", "#9b6bff", "#6ecaff", "#ff7623"];
 	const bots = colors.map((color, i) => {
 		const b = car(i + 1);
@@ -115,7 +171,7 @@ export function course(city: T.Group) {
 			);
 		});
 		gate.visible = !!r && !r.done;
-		token.visible = barrier.visible = false;
+		checkpoints(r);
 		arrows.count = 0;
 		if (!r || r.done) return;
 		const nav = guidance(r, p);
@@ -152,13 +208,11 @@ export function course(city: T.Group) {
 						? "#46ff85"
 						: "#ffc900",
 		);
-		if (r.hunt) {
-			const obj = zone.hazard ? barrier : token,
-				pos = point(r.path, r.next, zone.lane);
-			obj.visible = true;
-			obj.position.set(pos.x, height(pos.x, pos.z) + 1.8, pos.z);
-			obj.rotation.y = -pos.a;
-			token.material.color.copy(m.color);
+		const warning = document.getElementById("fieldWarning");
+		if (warning) {
+			warning.hidden = r.warning <= 0;
+			warning.textContent =
+				"RED FIELD HIT　−" + (7 + r.heat) + " HP　−15 N₂O　+12 CAPTURE";
 		}
 		const info = document.getElementById("info");
 		if (info) {
@@ -203,7 +257,7 @@ export function course(city: T.Group) {
 						" " +
 						Math.round(Math.hypot(p.x - x, p.z - z)) +
 						" m　" +
-						(r.hunt ? "" : r.next + "/" + (r.path.length - 1));
+						(r.next + "/" + (r.path.length - 1));
 		}
 		const hud = document.getElementById("hunt");
 		if (hud)

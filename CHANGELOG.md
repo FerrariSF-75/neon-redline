@@ -33,3 +33,8 @@
 - Added six chapters across all eighteen events, ten rival invitations, repeatable upgraded rematches, day and night events, a championship and a separate garage economy.
 - Increased rival pace, acceleration and passing response. Added finite nitrous bursts. Kept traffic contact and damage.
 - Added one-time ring bonuses, A/B labels and persistent completion text until arena reset.
+
+## Pursuit rotation
+- Draw remaining gates together with pooled meshes, colored map markers and a fitted course overview.
+- Detect car contact with red barriers at simulation frequency. Add speed, charge, health and capture penalties with a warning and impact cue.
+- Add 100 route layouts and recent-route exclusion. Keep both original courses available.

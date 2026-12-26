@@ -6,7 +6,7 @@ import {
 	navigate,
 	type Point,
 } from "./roads";
-import { events, rival, type Race } from "./race";
+import { point, events, rival, type Race } from "./race";
 import type { Driver } from "./drive";
 export const atlas = {
 	zoom: 1,
@@ -97,7 +97,20 @@ export function drawMap(p: Driver, r: Race | null, now: number) {
 	if (!r && atlas.destination >= 0) path(atlas.nav, "#fff476", 5);
 	if (r) {
 		path(r.line.slice((r.next - 1) * 10), "#00ffff", 5);
-		if (!r.done) dot(r.path[r.next], "white", 7);
+		if (r.hunt) {
+			for (let i = r.next; i < r.path.length; i++) {
+				const zone = r.zones[i];
+				if (zone.spent) continue;
+				const { x, z } = point(r.path, i, zone.lane);
+				if (i === r.next) dot([x, z], "white", full ? 10 : 9);
+				dot([x, z], "#080d19", full ? 7 : 6);
+				dot(
+					[x, z],
+					zone.hazard ? "#ff2142" : zone.repair ? "#40ff8c" : "#ffd429",
+					full ? 5 : 4,
+				);
+			}
+		} else if (!r.done) dot(r.path[r.next], "white", 7);
 		r.bots.forEach((_, i) => {
 			const b = rival(r, i);
 			dot([b.x, b.z], r.hunt ? "#ff3854" : "#efa83a", 5);
@@ -105,7 +118,7 @@ export function drawMap(p: Driver, r: Race | null, now: number) {
 	}
 	if (!r && full && atlas.selected < 18)
 		path(events[atlas.selected].line, "#00e5ff", 6);
-	if (full || !r) {
+	if (!r || (full && !r.hunt)) {
 		events.forEach((e, i) => {
 			if (full && atlas.selected === i) dot(e.path[0], "white", 17);
 			dot(e.path[0], i >= 16 ? "#ffb000" : "#ff2d78", full ? 11 : 7);

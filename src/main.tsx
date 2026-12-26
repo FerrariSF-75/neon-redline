@@ -1,3 +1,4 @@
+import { nextRoute, loops } from "./pursuit";
 import { CareerHub } from "./CareerHub";
 import { prepare, settle, repairCost, stages, type Stage } from "./career";
 import { campaign, switchProfile } from "./save";
@@ -103,6 +104,7 @@ let race: Race | null = null,
 let engine: OscillatorNode, gain: GainNode;
 let heat = 1,
 	arena = 16,
+	shuffle = true,
 	hard = false,
 	fromHome = false;
 let lastSave = 0;
@@ -204,6 +206,8 @@ function start(id = -1) {
 						? Math.min(5, (id === 17 ? 2 : 1) + Math.floor(save.wanted / 2))
 						: heat,
 					hard,
+					Math.random,
+					id >= 16 && !story && shuffle ? nextRoute() : undefined,
 				);
 	if (race && story) prepare(race, story, save);
 	p = spawn();
@@ -261,11 +265,25 @@ window.onkeydown = (e) => {
 		if (visit()) {
 			garageMenu();
 		} else if (near() >= 16) {
+			shuffle = false;
 			arena = near();
 			go("MANHUNT");
 		} else if (near() >= 0) start(near());
 	}
-	if (!training && e.code === "KeyM") go("map");
+	if (!training && e.code === "KeyM") {
+		if (race?.hunt) {
+			const xs = race.line.map(([x]) => x),
+				zs = race.line.map(([, z]) => z);
+			const left = Math.min(...xs),
+				right = Math.max(...xs),
+				top = Math.min(...zs),
+				bottom = Math.max(...zs);
+			atlas.x = (left + right) / 2;
+			atlas.z = (top + bottom) / 2;
+			atlas.zoom = Math.min(5, 3550 / Math.max(right - left, bottom - top));
+		}
+		go("map");
+	}
 	if (e.code === "KeyP") go("photo");
 	if (e.code === "KeyR") reset();
 	if (e.code === "KeyC") view = (view + 1) % 3;
@@ -390,10 +408,15 @@ function frame(now: number) {
 					save.chain = Math.max(save.chain, p.best);
 				}
 				if (race) {
-					const oldTokens = race.tokens,
+					const oldHits = race.fieldHits,
+						oldTokens = race.tokens,
 						previousGate = race.next;
 					update(race, p, step);
-					if (race.tokens > oldTokens) cue(1020);
+					if (race.fieldHits > oldHits) {
+						cue(126, 0.54);
+						cue(64, 0.46);
+						save.integrity = p.hp;
+					} else if (race.tokens > oldTokens) cue(1020);
 					else if (previousGate !== race.next && race.hunt) cue(160);
 
 					if (campaign && !race.hunt && !race.done && p.hp <= 0)
@@ -616,17 +639,35 @@ function App() {
 				/>
 				<section>
 					<b>Vanta City / {explored} of 6 districts</b>
-					<h2>{e?.name || districts[g]}</h2>
-					<p>
-						{e ? e.kind + " · " + e.rating + "/5 · PB " + record(i) : "Garage"}
-					</p>
-					<p>
-						Pink · Event
-						<br />
-						Amber · Manhunt
-						<br />
-						Cyan · Garage
-					</p>
+					<h2>{race?.name || e?.name || districts[g]}</h2>
+					{race?.hunt ? (
+						<p>
+							Gate {race.next} / {race.path.length - 1}
+							<br />
+							<b style={{ color: "#ffd429" }}>Gold · Collect</b>
+							<br />
+							<b style={{ color: "#40ff8c" }}>Green · Repair</b>
+							<br />
+							<em>Red · Avoid</em>
+							<br />
+							White outline · Next
+						</p>
+					) : (
+						<>
+							<p>
+								{e
+									? e.kind + " · " + e.rating + "/5 · PB " + record(i)
+									: "Garage"}
+							</p>
+							<p>
+								Pink · Event
+								<br />
+								Amber · Manhunt
+								<br />
+								Cyan · Garage
+							</p>
+						</>
+					)}
 					{!race &&
 						button("Next marker", () => {
 							atlas.selected = (i + 1) % 24;
@@ -645,6 +686,7 @@ function App() {
 									e.kind === "Manhunt" ? "Configure hunt" : "Start event",
 									() => {
 										if (i >= 16) {
+											shuffle = false;
 											arena = i;
 											go("MANHUNT");
 										} else start(i);
@@ -672,7 +714,10 @@ function App() {
 				<footer id="hint" />
 				<div id="info" />
 				{race?.hunt && (
-					<div id="hunt" className={save.reduced ? "" : "pulse"} />
+					<>
+						<div id="hunt" className={save.reduced ? "" : "pulse"} />
+						<div id="fieldWarning" hidden />
+					</>
 				)}
 				{stats && <div id="perf" />}
 				<canvas id="map" width="320" height="320" className={page} />
@@ -727,7 +772,10 @@ function App() {
 						</h1>
 						{button("Career · Road to Redline", () => changeMode(true))}
 						{button("Free roam", () => start())}
-						{button("MANHUNT", () => go("MANHUNT"))}
+						{button("MANHUNT", () => {
+							shuffle = true;
+							go("MANHUNT");
+						})}
 						{button("Quick race", () => start(0))}
 						{button("World map", () => {
 							race = null;
@@ -757,10 +805,19 @@ function App() {
 							},
 							!save.heat,
 						)}
-						{button(events[arena].name, () => {
-							arena = arena === 16 ? 17 : 16;
-							redraw();
-						})}
+						{button(
+							shuffle
+								? "Shuffle · " + loops.length + " routes"
+								: events[arena].name,
+							() => {
+								if (shuffle) {
+									shuffle = false;
+									arena = 16;
+								} else if (arena === 16) arena = 17;
+								else shuffle = true;
+								redraw();
+							},
+						)}
 						{difficulty}
 						{button(
 							cars[save.car],
@@ -780,9 +837,8 @@ function App() {
 						<p>
 							Survive the timer · Collect rings
 							<br />
-							Avoid red fields · Green repairs
-							<br />
-							Win to unlock the next heat
+							Red slows and damages · Green repairs
+							<br />M · All checkpoints
 						</p>
 						{back}
 					</>

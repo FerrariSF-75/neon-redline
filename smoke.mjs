@@ -90,6 +90,7 @@ try {
 		"04 · Overdrive",
 	])
 		await click(name);
+	await click("Shuffle · 100 routes");
 	await click("Prism vault");
 	await click("Start pursuit");
 	await page.keyboard.down("w");

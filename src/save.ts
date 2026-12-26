@@ -159,7 +159,7 @@ export function reward(r: Race) {
 		if (r.won) {
 			save.escapes++;
 			save.heat = Math.max(save.heat, r.heat);
-			save.best[r.id] = Math.max(save.best[r.id], r.tokens);
+			if (!r.shuffled) save.best[r.id] = Math.max(save.best[r.id], r.tokens);
 		}
 	} else {
 		save.runs++;
