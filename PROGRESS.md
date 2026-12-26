@@ -35,3 +35,6 @@ Added a downtown rotary, pooled rain and tire effects, a warning drone, damage f
 [Play MANHUNT](https://neon-redline-manhunt-preview.pages.dev) runs the direct-upload build of 07faa2a. GitHub CI passed. Cloudflare reported the production project disconnected from Git, so its configuration was left untouched. Future pushes do not update the separate preview automatically.
 
 The initial public request returned 522. After provisioning, HTTPS returned 200 and all four bundled assets matched local files byte for byte. A clean-profile Chrome run passed free roam, steering, map, race launch, capture, persistent statistics, a Blackout fixture, abandonment and travel to five other garages. Sample rate was 60.9 FPS for 60 frames. The original production bundle was unchanged. Human playtesting, all-course browser finishes and multi-browser profiling remain open.
+
+## Drift preview verification
+The former handbrake lost speed quickly. Automatic grip then cancelled the slide. Replaced it with a blended controller and tested keyboard initiation, countersteer, transitions, release, impacts and 30–144 Hz render schedules. Route tests step through the dense centerline of 16 non-pursuit events. These check registration and guidance, not human completion times. Chrome scripts cover gameplay separately.

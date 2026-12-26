@@ -284,3 +284,82 @@ aside:has(~ #hunt) {
 #info:empty {
 	display: none;
 }
+#slide {
+	position: absolute;
+	bottom: 6vh;
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 10px 20px;
+	background: #060b19dc;
+	text-align: center;
+	font-size: clamp(14px, 1.5vw, 24px);
+	min-width: 24vw;
+	clip-path: polygon(5% 0, 100% 0, 95% 100%, 0 100%);
+}
+#slide i {
+	display: block;
+	position: relative;
+	height: 5px;
+	margin: 9px;
+	background: linear-gradient(
+		90deg,
+		#ff3168,
+		#00e5ff 40%,
+		#2c3755 50%,
+		#00e5ff 60%,
+		#ff3168
+	);
+}
+#slide i:after {
+	content: "";
+	position: absolute;
+	left: var(--angle);
+	top: -5px;
+	height: 15px;
+	border-left: 4px solid white;
+}
+.spec {
+	font-size: 14px;
+	margin: 8px 0;
+	color: #a4cedf;
+}
+#slide {
+	bottom: 9vh;
+	min-width: clamp(280px, 30vw, 510px);
+	border-bottom: 3px solid #97a1ba;
+	padding: 10px 26px;
+	font-size: clamp(17px, 2vw, 32px);
+	letter-spacing: 1px;
+	pointer-events: none;
+}
+#slide[data-live="yes"] {
+	background: linear-gradient(115deg, #580f37f2, #100d21f5);
+	border-color: #ff2d78;
+	color: #ffebf3;
+	text-shadow: 0 0 14px #ff3060;
+}
+#slide small {
+	font-size: clamp(13px, 1.18vw, 19px);
+}
+#slide[data-live="yes"] small {
+	color: #65fff3;
+}
+#slide div {
+	font-style: italic;
+}
+.workshop section {
+	max-height: 81vh;
+	min-width: 31vw;
+}
+.workshop button {
+	min-height: 27px;
+	height: 4.45vh;
+	font-size: clamp(14px, 2vh, 21px);
+	margin: 3px 0;
+}
+.workshop h2 {
+	margin: 0 0 10px;
+}
+.workshop p {
+	margin: 5px 0;
+}

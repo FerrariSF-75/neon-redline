@@ -11,3 +11,8 @@ race.ts converts node sequences into dense map lines and ordered checkpoint path
 
 ## Storage
 React and Zustand handle page transitions. save.ts stores a small versioned browser profile. Map version 2 preserves existing balances, vehicles and upgrades while archiving old route records separately. Race records use elapsed time, drift uses points and MANHUNT uses collected rings. No cross-origin synchronization. Export before changing hosts. Never trust local credits or times for online competition.
+
+## Handling and navigation
+drift.ts blends five phases at 120 Hz. A damped angular spring offsets the chassis from the travel frame. Throttle and steering shape slip, which feeds turn rate and lateral traction. Scoring uses the difference between the chassis and velocity bearings. The chase camera follows travel with a small chassis bias. trails.ts pools skid ribbons and smoke. practice.ts owns training zones and telemetry.
+
+traffic.ts uses three contact circles per vehicle against the player and simplified yielding between ambient cars. Race guidance searches only the current interval of the dense spline. Each regular checkpoint maps to every tenth sample, with the final gate at the endpoint. The minimap and pavement arrows use those dense samples. Rank projects distance along the gate normal.

@@ -125,3 +125,41 @@ test("multiple cars can reach the Patrol exit", () => {
 	for (const id of [0, 2, 5])
 		expect(simulate(16, 1, 0.8, id, true)[0]).toBe("Escaped");
 });
+test("races finish on the line, with rank independent of lateral offset", () => {
+	const r = begin(0),
+		p = spawn();
+	r.time = 1;
+	r.next = r.path.length - 1;
+	const pos = point(r.path, r.next - 0.04, 5);
+	Object.assign(p, pos);
+	r.bots[0].s = r.next - 0.05;
+	update(r, p, step);
+	expect(r.rank).toBe(1);
+	expect(r.done).toBe(false);
+	Object.assign(p, point(r.path, r.next, 5));
+	update(r, p, step);
+	expect(r.outcome).toBe("Victory");
+});
+import { guidance } from "./race";
+test("every race accepts the marked road through bends and junctions", () => {
+	for (let id = 0; id < 16; id++) {
+		const r = begin(id),
+			p = spawn();
+		r.time = 0;
+		for (let j = 0; j < r.line.length && !r.done; j++) {
+			Object.assign(p, point(r.line, j));
+			update(r, p, step);
+			if (!r.done) {
+				const nav = guidance(r, p);
+				expect(nav.missed, r.name + " sample " + j + " gate " + r.next).toBe(
+					false,
+				);
+				p.slip = 0.75;
+				p.a += p.slip;
+				expect(guidance(r, p).angle).toBeCloseTo(nav.angle);
+				p.slip = 0;
+			}
+		}
+		expect(r.done, r.name).toBe(true);
+	}
+});

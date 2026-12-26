@@ -25,7 +25,7 @@ export const nodes: Point[] = [],
 const cells = new Map<number, { a: Point; b: Point; width: number }[]>();
 const key = (x: number, z: number) =>
 	Math.floor(x / 80) * 1000 + Math.floor(z / 80);
-function connect(a: number, b: number, via: Point[], width = 16) {
+function connect(a: number, b: number, via: Point[], width = 8.2) {
 	const spline = new CatmullRomCurve3(
 		[nodes[a], ...via, nodes[b]].map(([x, z]) => new Vector3(x, 0, z)),
 	);
@@ -72,7 +72,7 @@ for (const [i, [x, z]] of centers.entries()) {
 			n + j,
 			n + ((j + 1) % 4),
 			j % 2 ? via.reverse() : via,
-			i === 1 ? 21 : 16,
+			i === 1 ? 11.1 : 8.2,
 		);
 	}
 	for (const j of i === 0 || i === 3 ? [0, 1, 3] : [0, 1, 2, 3]) {
@@ -84,7 +84,7 @@ for (const [i, [x, z]] of centers.entries()) {
 			],
 		]);
 	}
-	if (i % 3) connect(n - 4, n + 3, [[x - 630, z + 38]], 18);
+	if (i % 3) connect(n - 4, n + 3, [[x - 630, z + 38]], 9.4);
 	if (i >= 3)
 		connect(
 			n - 13,
@@ -93,7 +93,7 @@ for (const [i, [x, z]] of centers.entries()) {
 				[x - 72, -100],
 				[x + 60, 122],
 			],
-			18,
+			9.4,
 		);
 }
 // A four-entry rotary fills the north-west quarter of downtown.
@@ -108,7 +108,7 @@ for (let i = 0; i < 4; i++)
 		30 + i,
 		30 + ((i + 1) % 4),
 		[1, 2, 3].map((j) => ring(((i + j / 4) * Math.PI) / 2)),
-		14,
+		7,
 	);
 connect(24, 32, [[-139, 810]]);
 connect(23, 33, [[-405, 667]]);
@@ -117,7 +117,7 @@ export function nearest(x: number, z: number) {
 	let best = Infinity,
 		X = x,
 		Z = z,
-		width = 16;
+		width = 8.2;
 	for (const e of cells.get(key(x, z)) || []) {
 		const [u, v] = e.a,
 			dx = e.b[0] - u,

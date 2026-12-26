@@ -46,6 +46,14 @@ try {
 	await shot("atlas");
 	await click("Start event");
 	await shot("pulse");
+	await page.keyboard.down("w");
+	await page.waitForFunction(
+		() => document.querySelector("#info")?.textContent?.match(/m\s+2\/\d+$/),
+		null,
+		{ timeout: 16000 },
+	);
+	await page.keyboard.up("w");
+	await shot("pulseDrive");
 	await page.keyboard.press("Escape");
 	await click("Main menu");
 	await click("MANHUNT");

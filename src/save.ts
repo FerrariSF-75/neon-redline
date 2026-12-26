@@ -35,6 +35,9 @@ const fresh = () => ({
 	longest: 0,
 	earned: 0,
 	drift: 0,
+	chain: 0,
+	handling: cars.map(() => 0),
+	driftMode: 1,
 	meters: cars.map(() => 0),
 	visited: [0, 0, 0, 0, 1, 0],
 	assist: 1,
@@ -73,6 +76,8 @@ export function parse(raw: string) {
 	}
 	if (
 		data.version !== 1 ||
+		![0, 1, 2].includes(data.driftMode) ||
+		data.handling.some((n: number) => ![0, 1, 2].includes(n)) ||
 		data.mapVersion !== 2 ||
 		data.heat > 5 ||
 		!Number.isInteger(data.heat) ||

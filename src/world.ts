@@ -81,6 +81,17 @@ export function world() {
 	shadow.rotation.x = -Math.PI / 2;
 	shadow.position.y = 0.027;
 	auto.g.add(shadow);
+	const fleet = [auto, ...[1, 2, 3, 4, 5].map((id) => car(id))];
+	let current = auto;
+	function choose(id: number) {
+		if (current !== fleet[id]) {
+			scene.remove(current.g);
+			current = fleet[id];
+			current.g.add(shadow);
+			scene.add(current.g);
+		}
+		return current;
+	}
 	const floor = new Reflector(new T.PlaneGeometry(44, 44), {
 		textureWidth: 768,
 		textureHeight: 512,
@@ -138,6 +149,7 @@ export function world() {
 	fill.position.set(4, 3, 1);
 	bay.add(fill);
 	return {
+		choose,
 		stream: terrain(city, towers),
 		renderer,
 		scene,

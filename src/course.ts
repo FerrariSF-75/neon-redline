@@ -2,6 +2,7 @@ import * as T from "three";
 import { flat, box, car } from "./car";
 import {
 	events,
+	guidance,
 	point,
 	rival,
 	heatNames,
@@ -9,7 +10,7 @@ import {
 	rivals,
 	type Race,
 } from "./race";
-import { centers, height, districts, district, route } from "./roads";
+import { centers, height, districts, district, nearest } from "./roads";
 import { drawMap } from "./map";
 import type { Driver } from "./drive";
 import { save } from "./save";
@@ -19,6 +20,24 @@ export function course(city: T.Group) {
 	for (const s of [-1, 1]) box(gate, m, s * 15, 3, 0, 0.25, 7, 0.25);
 	box(gate, m, 0, 6.5, 0, 30, 0.32, 0.32);
 	city.add(gate);
+	const paint = flat("#30f7f4");
+	paint.side = T.DoubleSide;
+	const shape = new T.BufferGeometry();
+	shape.setAttribute(
+		"position",
+		new T.Float32BufferAttribute(
+			[
+				-1.2, 0, 0.9, 0, 0, -1, 0, 0, -0.27, -0.86, 0, 1.1, 1.2, 0, 0.9, 0.86,
+				0, 1.1,
+			],
+			3,
+		),
+	);
+	shape.setIndex([0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 5]);
+	const arrows = new T.InstancedMesh(shape, paint, 14),
+		marker = new T.Object3D();
+	arrows.frustumCulled = false;
+	city.add(arrows);
 	const token = new T.Mesh(
 			new T.TorusGeometry(1.65, 0.21, 8, 24),
 			flat("#00ffac"),
@@ -39,8 +58,8 @@ export function course(city: T.Group) {
 		);
 	city.add(token);
 	const colors = ["#ff245d", "#f6a300", "#9b6bff", "#6ecaff", "#ff7623"];
-	const bots = colors.map((color) => {
-		const b = car();
+	const bots = colors.map((color, i) => {
+		const b = car(i + 1);
 		b.paint.color.set(color);
 		b.g.remove(b.glow, b.light);
 		b.body.remove(b.glow, b.light);
@@ -61,9 +80,6 @@ export function course(city: T.Group) {
 				0.55,
 			),
 	);
-	const traffic = centers.map((_, i) =>
-		route([i * 5, i * 5 + 1, i * 5 + 2, i * 5 + 3, i * 5]),
-	);
 	return (r: Race | null, p: Driver, now: number) => {
 		drawMap(p, r, now);
 		const region = district(p.x, p.z);
@@ -72,17 +88,11 @@ export function course(city: T.Group) {
 		for (const marker of markers)
 			marker.visible =
 				!r && Math.hypot(marker.position.x - p.x, marker.position.z - p.z) > 18;
-		const local = traffic[region];
+
 		bots.forEach((b, i) => {
-			b.g.visible = r ? !!r.bots[i] : true;
-			if (!b.g.visible) return;
-			const pos = r
-				? rival(r, i)
-				: point(
-						local,
-						(now * 0.003 + (i * local.length) / 5) % (local.length - 1),
-						-6,
-					);
+			b.g.visible = !!r?.bots[i];
+			if (!r || !b.g.visible) return;
+			const pos = rival(r, i);
 			b.g.position.set(pos.x, height(pos.x, pos.z), pos.z);
 			b.g.rotation.y = -pos.a;
 			b.beacon.visible = !!r?.hunt;
@@ -93,10 +103,31 @@ export function course(city: T.Group) {
 		});
 		gate.visible = !!r && !r.done;
 		token.visible = barrier.visible = false;
+		arrows.count = 0;
 		if (!r || r.done) return;
+		const nav = guidance(r, p);
+		if (!nav.missed)
+			for (
+				let i = nav.index + 2 - (nav.index % 2);
+				i < r.line.length && arrows.count < 14;
+				i += 2
+			) {
+				const { x, z, a } = point(r.line, i);
+				marker.position.set(x, height(x, z) + 0.095, z);
+				marker.rotation.set(
+					height(x + Math.sin(a), z - Math.cos(a)) - height(x, z),
+					-a,
+					0,
+					"YXZ",
+				);
+				marker.updateMatrix();
+				arrows.setMatrixAt(arrows.count++, marker.matrix);
+			}
+		arrows.instanceMatrix.needsUpdate = true;
 		const [x, z] = r.path[r.next],
 			a = point(r.path, r.next - 0.5).a;
 		gate.position.set(x, height(x, z), z);
+		gate.scale.x = (nearest(x, z).width + 1) / 15;
 		gate.rotation.y = -a;
 		const zone = r.zones[r.next];
 		m.color.set(
@@ -118,7 +149,7 @@ export function course(city: T.Group) {
 		}
 		const info = document.getElementById("info");
 		if (info) {
-			const dir = Math.atan2(x - p.x, p.z - z) - p.a;
+			const dir = nav.angle;
 			const arrow =
 				Math.cos(dir) < -0.4
 					? "↶"
@@ -151,7 +182,7 @@ export function course(city: T.Group) {
 			info.textContent =
 				r.time < 0
 					? String(Math.ceil(-r.time))
-					: goal +
+					: (nav.missed ? "RETURN TO GATE" : goal) +
 						"　" +
 						timer +
 						"　" +

@@ -1,0 +1,293 @@
+import * as T from "three";
+import { edges, height, nearest } from "./roads";
+import { point, rival, type Race } from "./race";
+import { step, type Driver } from "./drive";
+type Vehicle = { x: number; z: number; a: number; v: number };
+// Resolve three overlapping contact circles per body so side swipes preserve speed.
+export function contact(p: Driver, b: Vehicle, damage: number) {
+	if (Math.abs(p.x - b.x) > 5 || Math.abs(p.z - b.z) > 5) return false;
+	const sx = Math.sin(p.a),
+		sz = -Math.cos(p.a),
+		ux = Math.sin(b.a),
+		uz = -Math.cos(b.a);
+	let depth = 0,
+		nx = 0,
+		nz = 0;
+	for (const f of [-1.25, 0, 1.25])
+		for (const h of [-1.25, 0, 1.25]) {
+			const dx = p.x + sx * f - b.x - ux * h,
+				dz = p.z + sz * f - b.z - uz * h,
+				d = Math.hypot(dx, dz);
+			if (2.1 - d > depth) {
+				depth = 2.1 - d;
+				nx = d ? dx / d : uz;
+				nz = d ? dz / d : -ux;
+			}
+		}
+	if (!depth) return false;
+	const a = p.a - p.slip,
+		s = Math.sin(a),
+		c = Math.cos(a);
+	const forward = nx * s - nz * c,
+		right = nx * c + nz * s;
+	const impact = Math.max(
+		0,
+		b.v * (ux * nx + uz * nz) - p.v * forward - p.side * right,
+	);
+	p.x += nx * depth;
+	p.z += nz * depth;
+	const road = nearest(p.x, p.z);
+	if (road.clearance > 0 && Number.isFinite(road.clearance)) {
+		const ratio = road.width / (road.width + road.clearance);
+		p.x = road.x + (p.x - road.x) * ratio;
+		p.z = road.z + (p.z - road.z) * ratio;
+	}
+	p.v += impact * forward * 0.89;
+	p.side += impact * right * 0.89;
+	if (!p.hit && impact > 1) {
+		p.hit = 0.45;
+		p.hp = Math.max(0, p.hp - Math.min(22, (impact - 1) * 0.48) * damage);
+	}
+	if (p.chain) {
+		p.notice = "CHAIN LOST";
+		p.flash = 1;
+	}
+	p.mult = 1;
+	p.chain = p.clean = p.grace = p.earned = 0;
+	p.scoring = false;
+	return true;
+}
+const exits = Array.from(
+	{ length: Math.max(...edges.map((e) => Math.max(e.a, e.b))) + 1 },
+	(_, j) => edges.filter((e) => e.a === j || e.b === j),
+);
+function spawnTraffic() {
+	return edges.flatMap((edge, i) => {
+		const n = Math.max(2, Math.floor(edge.path.length / 5));
+		return Array.from({ length: n }, (_, j) => {
+			const dir = j % 2 ? 1 : -1,
+				lane = j % 4 < 2 ? 2.35 : 5.95,
+				s = ((j + 0.53) / n) * (edge.path.length - 1);
+			const pos = point(edge.path, s, dir * lane);
+			return {
+				...pos,
+				a: pos.a + (dir < 0 ? Math.PI : 0),
+				edge,
+				dir,
+				lane,
+				s,
+				seed: i * 157 + j,
+				base: 10 + ((i * 3 + j * 7) % 10),
+				v: 13,
+				cool: 0,
+				yielding: false,
+			};
+		});
+	});
+}
+export function traffic(city: T.Group) {
+	const cars = spawnTraffic(),
+		cube = new T.BoxGeometry(),
+		capacity = 80;
+	const parts = [
+		new T.MeshStandardMaterial({ metalness: 0.45, roughness: 0.42 }),
+		new T.MeshStandardMaterial({ color: 0x0b1224 }),
+		new T.MeshBasicMaterial({ color: 0xff244c }),
+		new T.MeshBasicMaterial({ color: 0xe3ffff }),
+		new T.MeshStandardMaterial({ color: 0x101018 }),
+	].map((material, index) => {
+		const m = new T.InstancedMesh(
+			index === 4
+				? new T.CylinderGeometry(0.5, 0.5, 1, 12).rotateZ(Math.PI / 2)
+				: cube,
+			material,
+			capacity * 10,
+		);
+		m.frustumCulled = false;
+		city.add(m);
+		return m;
+	});
+	const colors = [
+		"#cf493a",
+		"#8a95aa",
+		"#255da4",
+		"#eef4ff",
+		"#cd892b",
+		"#322842",
+		"#519182",
+	].map((c) => new T.Color(c));
+	const root = new T.Object3D(),
+		part = new T.Object3D(),
+		matrix = new T.Matrix4();
+	function piece(
+		i: number,
+		x: number,
+		y: number,
+		z: number,
+		w: number,
+		h: number,
+		d: number,
+		color?: T.Color,
+	) {
+		const mesh = parts[i];
+		part.position.set(x, y, z);
+		part.scale.set(w, h, d);
+		part.updateMatrix();
+		matrix.multiplyMatrices(root.matrix, part.matrix);
+		mesh.setMatrixAt(mesh.count, matrix);
+		if (color) mesh.setColorAt(mesh.count, color);
+		mesh.count++;
+	}
+	let time = 0;
+	let spawnAge = 0;
+	const close: ReturnType<typeof spawnTraffic> = [];
+	function reset() {
+		spawnAge = 0;
+		close.length = 0;
+	}
+
+	function tick(p: Driver, r: Race | null, damage: number) {
+		if (r && r.time < 0) return;
+		time += step;
+		spawnAge += step;
+		// Local following and intersection yielding only need a 10 Hz decision rate.
+		if (Math.floor(time * 10) !== Math.floor((time - step) * 10)) {
+			for (const b of close) {
+				const sx = Math.sin(b.a),
+					sz = -Math.cos(b.a);
+				function ahead(o: { x: number; z: number }) {
+					const dx = o.x - b.x,
+						dz = o.z - b.z,
+						gap = dx * sx + dz * sz;
+					return (
+						gap > 0 &&
+						gap < 6 + b.v * 0.72 &&
+						Math.abs(dx * sz - dz * sx) < 2.25
+					);
+				}
+				b.yielding =
+					ahead(p) ||
+					close.some(
+						(o) =>
+							o !== b &&
+							ahead(o) &&
+							(Math.cos(o.a - b.a) > 0.7 || o.seed < b.seed),
+					);
+			}
+		}
+		close.length = 0;
+
+		if (r)
+			r.bots.forEach((bot, i) => {
+				const pos = rival(r, i);
+				if (contact(p, { ...pos, v: bot.v }, damage)) {
+					bot.v *= 0.95;
+					bot.lane = Math.min(
+						6,
+						Math.max(-6, bot.lane + (bot.lane > 0 ? 0.11 : -0.11)),
+					);
+				}
+			});
+		for (const b of cars) {
+			if (r && (r.hunt || b.seed % 3 !== 0)) continue;
+			b.cool = Math.max(0, b.cool - step);
+			b.v += ((b.yielding ? 0 : b.base) - b.v) * step * (b.yielding ? 4 : 0.66);
+			b.s += (b.dir * b.v * step) / 6;
+			if (b.s < 0 || b.s > b.edge.path.length - 1) {
+				const j = b.dir === 1 ? b.edge.b : b.edge.a;
+				const choices = exits[j].filter((e) => e !== b.edge);
+				b.edge =
+					choices[(b.seed + Math.floor(time)) % choices.length] || b.edge;
+				b.dir = b.edge.a === j ? 1 : -1;
+				b.s = b.dir === 1 ? 0 : b.edge.path.length - 1;
+			}
+			const j = Math.max(0, Math.min(b.edge.path.length - 2, Math.floor(b.s)));
+			const [x, z] = b.edge.path[j];
+			if (Math.abs(x - p.x) > 330 || Math.abs(z - p.z) > 330) {
+				b.yielding = false;
+				b.x = Infinity;
+				continue;
+			}
+			const pos = point(b.edge.path, b.s, b.dir * b.lane);
+			const heading = pos.a + (b.dir < 0 ? Math.PI : 0);
+			const delta = Math.hypot(pos.x - b.x, pos.z - b.z);
+			if (delta > 15) {
+				b.x = pos.x;
+				b.z = pos.z;
+				b.a = heading;
+			} else {
+				const ratio = Math.min(
+					1,
+					(step * Math.max(b.v * 1.45, 1)) / Math.max(0.001, delta),
+				);
+				b.x += (pos.x - b.x) * ratio;
+				b.z += (pos.z - b.z) * ratio;
+				b.a +=
+					Math.atan2(Math.sin(heading - b.a), Math.cos(heading - b.a)) * 0.08;
+			}
+			const separation = Math.hypot(b.x - p.x, b.z - p.z);
+			if (separation < 80) close.push(b);
+			if (spawnAge > 1.75 && separation < 5 && contact(p, b, damage)) {
+				if (!b.cool) b.v *= 0.6;
+				b.cool = 0.55;
+			}
+		}
+	}
+	function render(p: Driver, r: Race | null) {
+		for (const m of parts) m.count = 0;
+		let count = 0;
+		if (!r?.hunt)
+			for (const b of cars) {
+				if (r && b.seed % 3 !== 0) continue;
+				if (
+					Math.abs(p.x - b.x) > 268 ||
+					Math.abs(p.z - b.z) > 268 ||
+					count >= capacity
+				)
+					continue;
+				count++;
+				const type = b.seed % 4,
+					h = [0.7, 0.64, 0.74, 0.85][type],
+					length = [4.25, 4.55, 4.7, 4.35][type];
+				root.position.set(b.x, height(b.x, b.z), b.z);
+				root.rotation.set(
+					height(b.x + Math.sin(b.a), b.z - Math.cos(b.a)) - root.position.y,
+					-b.a,
+					0,
+					"YXZ",
+				);
+				root.updateMatrix();
+				const color = colors[b.seed % colors.length];
+				piece(0, 0, 0.59, 0, 1.92, h, length, color);
+				const roof = [1.53, 1.27, 1.66, 1.96][type],
+					back = [0.37, 0.07, 0.26, 0.55][type],
+					depth = [2.82, 2.23, 3.16, 2.99][type];
+				piece(1, 0, (roof + 0.83) / 2, back, 1.66, roof - 0.83, depth);
+				piece(0, 0, roof, back, 1.7, 0.089, depth, color);
+				piece(1, 0, 0.41, length / 2, 1.75, 0.18, 0.065);
+				piece(1, 0, 0.5, -length / 2, 1.55, 0.24, 0.05);
+				for (const s of [-1, 1])
+					piece(
+						0,
+						s * 0.84,
+						(roof + 0.83) / 2,
+						back,
+						0.038,
+						roof - 0.83,
+						0.085,
+						color,
+					);
+				for (const side of [-1, 1]) {
+					piece(2, side * 0.65, 0.78, length / 2, 0.48, 0.105, 0.04);
+					piece(3, side * 0.65, 0.79, -length / 2, 0.5, 0.11, 0.04);
+					for (const z of [-1.4, 1.4])
+						piece(4, side * 0.91, 0.32, z, 0.22, 0.64, 0.68);
+				}
+			}
+		for (const m of parts) {
+			m.instanceMatrix.needsUpdate = true;
+			if (m.instanceColor) m.instanceColor.needsUpdate = true;
+		}
+	}
+	return { reset, render, tick, count: cars.length };
+}

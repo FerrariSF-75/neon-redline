@@ -1,8 +1,10 @@
+import { control, driftState, score, tuning } from "./drift";
 export const step = 1 / 120;
 export const clamp = (x: number, min: number, max: number) =>
 	Math.min(max, Math.max(min, x));
 export function spawn(x = 0, z = 80) {
 	return {
+		...driftState(),
 		x,
 		z,
 		a: 0,
@@ -45,6 +47,9 @@ export function interpolate(prev: Driver, current: Driver, t: number) {
 		"pitch",
 		"compression",
 		"travel",
+		"slip",
+		"angle",
+		"blend",
 		"steer",
 	] as const)
 		out[key] = prev[key] + (current[key] - prev[key]) * t;
@@ -63,6 +68,8 @@ export function drive(
 	wet = false,
 	assist = true,
 	limited = false,
+	mode = 1,
+	setup = 0,
 ) {
 	const mass = [1, 0.89, 1.23, 1.17, 0.95, 1.06][id],
 		rear = [0.32, 0.68, 0.89, 0.4, 0.72, 0.5][id],
@@ -71,7 +78,9 @@ export function drive(
 		reverse = +!!k.KeyS;
 	p.boost = !!k.ShiftLeft && p.n > (p.boost ? 0 : 4) && p.v > 5;
 	p.n = clamp(p.n + step * (p.boost ? -26 : limited ? 0 : 7), 0, 100);
-	p.slide = !!k.Space && v > 8;
+	const steer = Number(k.axis || 0) || +!!k.KeyD - +!!k.KeyA;
+	p.steer = follow(p.steer, steer, steer ? 10 : 15);
+	control(p, step, !!k.Space, mode, setup, id);
 	p.gas = follow(p.gas, gas, gas ? 7 : 17);
 	p.brake = follow(p.brake, reverse, 11);
 	const surface = road(p.x, p.z);
@@ -97,27 +106,31 @@ export function drive(
 		Math.max(
 			0,
 			Math.abs(p.v) -
-				step * (1.6 + (p.slide ? 9 : 0) + Math.abs(p.side) * 0.21),
+				step *
+					(1.6 + p.blend * (2.6 + 0.004 * v * v) + Math.abs(p.side) * 0.21),
 		);
-	const steer = Number(k.axis || 0) || +!!k.KeyD - +!!k.KeyA;
-	p.steer = follow(p.steer, steer, steer ? 10 : 15);
 	const yaw =
-		p.steer *
+		(p.steer * (1 - 0.49 * p.blend) +
+			Math.sin(p.slip) * (0.51 - 0.17 * p.gas)) *
 		Math.sign(p.v) *
 		Math.min(v / 7, 1) *
 		Math.min(2.18, 44 / (v + 4)) *
 		traction *
-		(p.slide ? 1.58 : 1);
+		tuning[setup].turn;
 	p.yaw = follow(p.yaw, yaw, (assist && !steer ? 16 : 9) / mass);
 	p.a += step * p.yaw;
 	p.side +=
 		step *
 		(-p.v * p.yaw -
-			(p.slide ? 4 - rear * 1.6 : (assist ? 14 : 10) - rear * p.gas * 2) *
+			((assist ? 14 : 10) - rear * p.gas * 2) *
+				(1 - 0.36 * p.blend) *
+				tuning[setup].turn *
 				traction *
 				p.side);
-	const sin = Math.sin(p.a),
-		cos = Math.cos(p.a);
+	// Velocities live in the travel frame, so its normal component survives a change of chassis angle.
+	const bearing = p.a - p.slip;
+	const sin = Math.sin(bearing),
+		cos = Math.cos(bearing);
 	let vx = p.v * sin + p.side * cos,
 		vz = -p.v * cos + p.side * sin;
 	p.x += vx * step;
@@ -143,6 +156,7 @@ export function drive(
 			p.hp = Math.max(0, p.hp - (impact - 4) * damage * 0.64);
 		}
 	}
+	score(p, step, mode, d > edge.width);
 	p.travel += p.v * step;
 	// Damped sprung body is separate from wheel contacts.
 	p.rollRate +=

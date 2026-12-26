@@ -48,7 +48,7 @@ export function drawMap(p: Driver, r: Race | null, now: number) {
 	c.shadowBlur = 0;
 	c.clearRect(0, 0, size, size);
 	c.translate(size / 2, size / 2);
-	if (!full) c.rotate(-p.a);
+	if (!full) c.rotate(-p.a + p.slip);
 	c.scale(scale, scale);
 	c.translate(full ? -atlas.x : -p.x, full ? -atlas.z : -p.z);
 	const path = (pts: Point[], color: string, width: number) => {
@@ -96,14 +96,14 @@ export function drawMap(p: Driver, r: Race | null, now: number) {
 	}
 	if (!r && atlas.destination >= 0) path(atlas.nav, "#fff476", 5);
 	if (r) {
-		path(r.path.slice(r.next - 1), "#00ffff", 5);
+		path(r.line.slice((r.next - 1) * 10), "#00ffff", 5);
 		if (!r.done) dot(r.path[r.next], "white", 7);
 		r.bots.forEach((_, i) => {
 			const b = rival(r, i);
 			dot([b.x, b.z], r.hunt ? "#ff3854" : "#efa83a", 5);
 		});
 	}
-	if (full && atlas.selected < 18)
+	if (!r && full && atlas.selected < 18)
 		path(events[atlas.selected].line, "#00e5ff", 6);
 	if (full || !r) {
 		events.forEach((e, i) => {

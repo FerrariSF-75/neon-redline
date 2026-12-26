@@ -1,3 +1,4 @@
+import { markings } from "./markings";
 import * as T from "three";
 import { edges, height, nearest, district } from "./roads";
 import { flat } from "./car";
@@ -64,21 +65,15 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 			),
 		);
 		// Stroke the union in layers so junctions have one continuous driving surface.
-		for (let pass = 0; pass < 5; pass++)
+		for (let pass = 0; pass < 4; pass++)
 			for (const e of nearby) {
 				c.beginPath();
 				for (const [u, v] of e.path) c.lineTo(u, v);
-				c.strokeStyle = [
-					"#090b19",
-					palette[d],
-					"#50506a",
-					"#292b41",
-					"#c2c2d5",
-				][pass];
-				c.lineWidth = pass === 4 ? 0.44 : 2 * e.width + [8, 4, 2, -1][pass];
-				if (pass === 4) c.setLineDash([5, 8]);
+				c.strokeStyle = ["#151627", "#4a4a55", "#171a24", "#252833"][pass];
+				c.lineWidth = 2 * e.width + [10, 9, 3, 2][pass];
 				c.stroke();
 			}
+		tile.add(markings(x, z));
 		let seed = 7919 + (i + 8) * 701 + (j + 8) * 31;
 		const random = () => {
 			seed = (seed * 16807) % 2147483647;
@@ -102,8 +97,8 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 			geo,
 			new T.MeshStandardMaterial({
 				map: tex,
-				roughness: 0.6,
-				envMapIntensity: 0.08,
+				roughness: 0.88,
+				envMapIntensity: 0.022,
 			}),
 		);
 		tile.add(ground);
@@ -216,7 +211,7 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 					if (obj instanceof T.InstancedMesh) obj.dispose();
 					else if (obj instanceof T.Mesh) {
 						obj.geometry.dispose();
-						obj.material.map.dispose();
+						obj.material.map?.dispose();
 						obj.material.dispose();
 					}
 				active.delete(id);

@@ -15,7 +15,26 @@ export function box(
 	g.add(o);
 	return o;
 }
-export function car() {
+export function car(id = 0) {
+	const [
+		nose,
+		roof,
+		front,
+		back,
+		tail,
+		waist,
+		deck,
+		roofWidth,
+		wingHeight,
+		spokes,
+	] = [
+		[0.52, 1.36, -0.38, 0.49, 1.68, 0.81, 0.96, 0.68, 1.136, 7],
+		[0.49, 1.25, -0.54, 0.18, 1.97, 0.72, 0.9, 0.61, 1.38, 5],
+		[0.72, 1.41, -0.12, 0.71, 1.48, 0.93, 1.04, 0.74, 1.06, 5],
+		[0.66, 1.53, -0.66, 0.94, 1.88, 0.91, 0.98, 0.76, 0, 12],
+		[0.38, 1.14, -0.84, 0.04, 1.44, 0.68, 1.02, 0.59, 0, 6],
+		[0.44, 1.19, -0.97, 0.32, 2.06, 0.71, 0.86, 0.57, 1.02, 10],
+	][id];
 	const g = new T.Group(),
 		paint = new T.MeshStandardMaterial({
 			color: "#00bbc9",
@@ -64,45 +83,133 @@ export function car() {
 		g.add(new T.Mesh(geom, m));
 	}
 	shell(paint, [
-		[-2.34, 0.89, 0.17, 0.52, 0.83],
-		[-2, 1, 0.15, 0.73, 0.81],
-		[-1.45, 1.04, 0.19, 0.86, 0.72],
-		[0, 0.98, 0.18, 0.81, 0.84],
-		[1.39, 1.09, 0.18, 0.96, 0.79],
-		[2.14, 1.04, 0.19, 0.91, 0.87],
+		[-2.34, 0.89, 0.17, nose, 0.83],
+		[-2, 1, 0.15, nose + 0.17, 0.81],
+		[-1.45, 1.04, 0.19, waist + 0.05, 0.72],
+		[0, 0.98, 0.18, waist, 0.84],
+		[1.39, 1.09, 0.18, deck, 0.79],
+		[2.14, 1.04, 0.19, deck - 0.04, 0.87],
 		[2.29, 0.96, 0.26, 0.84, 0.87],
 	]);
 	shell(glass, [
-		[-1.32, 0.85, 0.68, 0.82, 0.86],
-		[-0.38, 0.83, 0.74, 1.34, 0.79],
-		[0.49, 0.86, 0.76, 1.36, 0.78],
-		[1.68, 0.91, 0.79, 0.92, 0.9],
+		[front - 0.95, 0.85, waist - 0.12, waist + 0.035, 0.85],
+		[front, 0.84, waist - 0.06, roof - 0.025, roofWidth / 0.84],
+		[back, 0.86, waist - 0.04, roof, roofWidth / 0.86],
+		[tail, 0.91, waist - 0.02, deck - 0.045, 0.92],
 	]);
-	box(g, paint, 0, 1.377, 0.07, 1.35, 0.048, 0.91);
+	box(
+		g,
+		id >= 4 ? glass : paint,
+		0,
+		roof + 0.014,
+		(front + back) / 2,
+		roofWidth * 2,
+		0.051,
+		back - front + 0.04,
+	);
+	if (id === 2 || id === 1)
+		for (const side of [-1, 1])
+			box(
+				g,
+				dark,
+				side * 0.14,
+				roof + 0.043,
+				(front + back) / 2,
+				0.19,
+				0.008,
+				back - front,
+			);
+	if (id === 4)
+		for (let j = 0; j < 6; j++)
+			box(g, glass, 0, 1.03 - j * 0.013, 1.43 + j * 0.12, 1.12, 0.04, 0.068);
+	if (id === 5) box(g, glass, 0, 1.02, 1.48, 0.06, 0.31, 1.2).rotation.x = 0.25;
 	box(g, dark, 0, 0.656, 2.286, 1.94, 0.31, 0.046);
-	box(g, red, 0, 0.716, 2.314, 1.88, 0.035, 0.02);
+	if (id === 0 || id === 5)
+		box(
+			g,
+			id === 5 ? flat("#84faff") : red,
+			0,
+			0.716,
+			2.314,
+			1.88,
+			0.035,
+			0.02,
+		);
 	box(g, dark, 0, 0.245, 2.23, 1.92, 0.18, 0.22);
 	box(g, dark, 0, 0.17, -2.23, 1.98, 0.08, 0.3);
 	box(g, dark, 0, 0.347, -2.34, 1.48, 0.19, 0.03);
 	const wheels: T.Group[] = [];
 	for (const s of [-1, 1]) {
-		box(g, paint, s * 0.79, 1.12, 1.02, 0.115, 0.076, 1.41).rotation.x = 0.374;
-		box(g, glass, s * 0.824, 1, 0.25, 0.042, 0.52, 0.08).rotation.z = s * 0.27;
-		box(g, paint, s * 1.044, 0.98, -0.75, 0.27, 0.1, 0.19);
-		box(g, dark, s * 1, 0.19, 0, 0.13, 0.13, 2.23);
-		box(g, dark, s * 0.55, 1.01, 2, 0.065, 0.22, 0.11);
-		box(g, white, s * 0.68, 0.54, -2.336, 0.44, 0.057, 0.06);
-		for (let i = 0; i < 3; i++)
+		const dz = tail - back,
+			dy = roof - deck + 0.045;
+		box(
+			g,
+			paint,
+			s * (roofWidth + 0.84) * 0.5,
+			(roof + deck - 0.045) / 2,
+			(back + tail) / 2,
+			id === 2 ? 0.24 : 0.114,
+			0.08,
+			Math.hypot(dy, dz),
+		).rotation.x = Math.atan2(dy, dz);
+		if (id < 4)
 			box(
 				g,
-				red,
-				s * (0.54 + i * 0.144),
-				0.648,
-				2.32,
-				0.105,
-				0.113,
-				0.018,
-			).rotation.z = -0.37;
+				glass,
+				s * 0.824,
+				(roof + waist) / 2,
+				(front + back) / 2,
+				0.045,
+				roof - waist,
+				0.084,
+			).rotation.z = s * 0.18;
+		box(g, paint, s * 1.044, waist + 0.12, -0.75, 0.27, 0.1, 0.19);
+		box(g, dark, s, 0.19, 0, 0.13, 0.13, 2.23);
+		if (wingHeight)
+			box(
+				g,
+				dark,
+				s * 0.55,
+				(deck + wingHeight) / 2,
+				2,
+				0.065,
+				Math.max(0.1, wingHeight - deck + 0.18),
+				0.11,
+			);
+		box(g, white, s * 0.66, nose - 0.04, -2.345, 0.44, 0.057, 0.06).rotation.z =
+			id >= 4 ? s * 0.26 : 0;
+		if (id === 0 || id === 2)
+			for (let i = 0; i < 3; i++)
+				box(
+					g,
+					red,
+					s * (0.54 + i * 0.144),
+					0.648,
+					2.32,
+					id === 2 ? 0.066 : 0.105,
+					id === 2 ? 0.24 : 0.113,
+					0.018,
+				).rotation.z = id === 2 ? 0 : -0.37;
+		if (id === 1)
+			for (const u of [0.49, 0.765]) {
+				const lens = new T.Mesh(new T.TorusGeometry(0.091, 0.028, 8, 24), red);
+				lens.position.set(s * u, 0.655, 2.33);
+				g.add(lens);
+			}
+		if (id === 3) {
+			box(g, red, s * 0.69, 0.69, 2.32, 0.48, 0.09, 0.02);
+			box(g, red, s * 0.89, 0.605, 2.32, 0.082, 0.17, 0.02);
+			box(g, rim, s * 0.45, 0.53, 2.312, 0.86, 0.024, 0.022);
+		}
+		if (id === 4 || id === 5) {
+			box(g, red, s * 0.67, 0.67, 2.33, 0.54, 0.055, 0.024).rotation.z =
+				s * (id === 4 ? 0.32 : -0.24);
+			box(g, red, s * 0.76, 0.56, 2.33, 0.29, 0.04, 0.024).rotation.z =
+				-s * 0.31;
+			box(g, glass, s * 0.96, 0.46, 0.32, 0.12, 0.4, 1.12).rotation.x = -0.2;
+			for (let j = 1; j <= 4; j++)
+				box(g, dark, s * j * 0.19, 0.224, 2.31, 0.048, 0.26, 0.33);
+		}
 		for (const z of [-1.46, 1.46]) {
 			const hub = new T.Group();
 			g.add(hub);
@@ -120,8 +227,8 @@ export function car() {
 			disc(0.312, 0.016, 0.105, rim);
 			disc(0.292, 0.019, 0.106, dark);
 			disc(0.067, 0.04, 0.124, rim);
-			for (let i = 0; i < 7; i++) {
-				const a = (i * Math.PI * 2) / 7;
+			for (let i = 0; i < spokes; i++) {
+				const a = (i * Math.PI * 2) / spokes;
 				box(
 					wheel,
 					rim,
@@ -130,21 +237,35 @@ export function car() {
 					0.163 * Math.sin(a),
 					0.032,
 					0.26,
-					0.035,
+					id === 2 ? 0.089 : 0.035,
 				).rotation.x = a + 0.21;
 			}
 		}
-		for (const [r, z, m] of [
-			[0.102, 2.345, rim],
-			[0.078, 2.35, dark],
-		] as const) {
-			const pipe = new T.Mesh(new T.CylinderGeometry(r, r, 0.08, 24), m);
-			pipe.rotation.x = Math.PI / 2;
-			pipe.position.set(s * 0.74, 0.299, z);
-			g.add(pipe);
-		}
+		if (id !== 5)
+			for (const [r, z, m] of [
+				[0.102, 2.345, rim],
+				[0.078, 2.35, dark],
+			] as const) {
+				const pipe = new T.Mesh(new T.CylinderGeometry(r, r, 0.08, 24), m);
+				pipe.rotation.x = Math.PI / 2;
+				pipe.position.set(s * (id === 4 ? 0.16 : 0.74), 0.299, z);
+				g.add(pipe);
+			}
 	}
-	const wing = box(g, glass, 0, 1.136, 2, 2.22, 0.065, 0.267);
+	const wing = box(
+		g,
+		id === 2 ? paint : glass,
+		0,
+		wingHeight,
+		2,
+		id === 2 ? 1.91 : 2.22,
+		0.065,
+		id === 1 ? 0.36 : 0.267,
+	);
+	wing.visible = wingHeight > 0;
+	if (id === 1)
+		for (const s of [-1, 1])
+			box(g, glass, s * 1.095, 1.38, 2, 0.04, 0.21, 0.48);
 	const c = document.createElement("canvas");
 	c.width = 256;
 	c.height = 70;
@@ -167,12 +288,16 @@ export function car() {
 	const glow = new T.PointLight(0xff0033, 3, 2);
 	glow.position.set(0, 0.52, 2.58);
 	g.add(glow);
-	const light = new T.PointLight(0x67efff, 25, 12);
-	light.position.set(0, 1, -3);
-	g.add(light);
+	const light = new T.Group();
+	for (const s of [-1, 1]) {
+		const beam = new T.SpotLight(0xe0f3ff, 310, 49, 0.215, 0.92, 0.48);
+		beam.position.set(0.68 * s, 0.59, -2.36);
+		beam.target.position.set(s * 1.26, -0.18, -19);
+		light.add(beam, beam.target);
+	}
 	const body = new T.Group();
 	for (const child of [...g.children])
 		if (!wheels.some((w) => w.parent === child)) body.add(child);
-	g.add(body);
+	g.add(body, light);
 	return { g, body, paint, wheels, wing, glow, light };
 }

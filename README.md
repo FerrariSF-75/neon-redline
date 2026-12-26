@@ -35,3 +35,13 @@ Progress is browser and origin specific. Use Settings to export before changing 
     npm run preview
 
 In another terminal run npm run smoke with Google Chrome installed and port 4173 available. This uses a temporary profile and writes screenshots to /tmp. See [progress](PROGRESS.md), [deployment](DEPLOYMENT.md) and [remaining work](ROADMAP.md).
+
+## Drift and race preview
+
+Open Garage, choose a vehicle, cycle Setup and enter Drift arena. Apply setup saves a tune to an owned car. Practice is damage-free. Press R to reset or Escape to return. Sport is the default assist.
+
+Accelerate with W past 40 km/h. Tap Space while holding A or D, then keep throttle and steering to carry the slide. Brief opposite input reduces angle. Hold it to switch direction. Release steering and throttle to regain grip. DRIFTING shows signed slip. SCORING means the speed, turn and angle qualify. Link turns before the multiplier expires and slide 45 m inside a marked practice ring for a bonus.
+
+In events, follow cyan road arrows to the next gate. The map traces the remaining road. RETURN TO GATE points back to a missed checkpoint. R resets at the previous gate.
+
+Run npm test and npm run build. With npm run preview on port 4173 and Chrome installed, run node smoke.mjs and node drift-smoke.mjs.

@@ -1,3 +1,4 @@
+import { zoneBonus } from "./drift";
 import type { Driver } from "./drive";
 import { route, dist, type Point } from "./roads";
 export const rivals = ["Juno", "Rook", "Nyx"];
@@ -69,7 +70,8 @@ export function begin(
 		(_, i) => ({
 			s: hunt ? -2 - i * 0.65 : 0,
 			v: 0,
-			lane: [-5, 5, 10, -10, 0][i],
+			slot: i,
+			lane: hunt ? [-3.5, 3.5, 6.5, -6.5, 0][i] : [-3.6, 3.6, 6.5][i],
 			pace: (39 + e.rating * 2 - i * 2 + random() * 3) * difficulty,
 		}),
 	);
@@ -99,9 +101,9 @@ export function begin(
 		stale: 0,
 		unbanked: 0,
 		phase: random() * 6,
-		quota: Math.ceil(e.line.length * 0.95 * difficulty),
+		quota: Math.ceil(e.line.length * (4 + e.rating) * difficulty),
 		zones: e.path.map((_, i) => ({
-			lane: (random() - 0.5) * 16,
+			lane: (random() - 0.5) * 10,
 			hazard: i > 1 && i % 3 !== 0 && random() < 0.12 + heat * 0.1,
 			repair: i % Math.max(5, 5 + heat + level) === 0,
 		})),
@@ -168,7 +170,10 @@ export function update(r: Race, p: Driver, dt: number) {
 	const [x, z] = r.path[r.next],
 		distance = Math.hypot(p.x - x, p.z - z);
 	const segment = dist(r.path[r.next - 1], r.path[r.next]);
-	r.progress = r.next - Math.min(1, distance / segment);
+	const gate = point(r.path, r.next - 0.5);
+	const longitudinal =
+		(x - p.x) * Math.sin(gate.a) - (z - p.z) * Math.cos(gate.a);
+	r.progress = r.next - Math.max(0, Math.min(1, longitudinal / segment));
 	for (const [i, b] of r.bots.entries()) {
 		const a = point(r.path, b.s),
 			future = point(r.path, b.s + 1.4);
@@ -192,7 +197,10 @@ export function update(r: Race, p: Driver, dt: number) {
 			b.s + (dt * b.v) / dist(r.path[index], r.path[index + 1]),
 		);
 		b.lane +=
-			(Math.sin(r.time * (r.hunt ? 0.92 : 0.32) + i * 2.3) * 8 - b.lane) *
+			((r.hunt
+				? Math.sin(r.time * 0.92 + i * 2.3) * 5.9
+				: [-3.6, 2.7, 5.9][b.slot] + Math.sin(r.time * 0.5) * 0.55) -
+				b.lane) *
 			dt *
 			0.9;
 	}
@@ -202,7 +210,8 @@ export function update(r: Race, p: Driver, dt: number) {
 	if (r.hunt) director(r, p, dt);
 	else if (r.limit && r.time > r.limit) end(r, "Time expired");
 	if (r.done) return;
-	if (p.slide && Math.abs(p.side) > 3) r.score += dt * Math.abs(p.side) * 8;
+	if (r.kind === "Drift" && r.stale < 6) r.score += p.earned;
+	if (r.kind === "Drift") r.stale += dt;
 	if (
 		r.kind === "Elimination" &&
 		r.knockouts < 2 &&
@@ -213,10 +222,13 @@ export function update(r: Race, p: Driver, dt: number) {
 		r.bots.sort((a, b) => b.s - a.s).pop();
 		r.knockouts++;
 	}
-	const gate = point(r.path, r.next - 0.5);
-	const longitudinal =
-		(x - p.x) * Math.sin(gate.a) - (z - p.z) * Math.cos(gate.a);
-	if (distance > 21 || longitudinal > (r.hunt ? 2 : 8)) return;
+	const finish = !r.hunt && r.next === r.path.length - 1;
+	if (distance > 21 || longitudinal > (finish ? 0.001 : r.hunt ? 2 : 8)) return;
+	if (r.kind === "Drift" && p.scoring) {
+		const before = p.points;
+		zoneBonus(p, 80);
+		r.score += p.points - before;
+	}
 	r.stale = 0;
 	if (r.hunt) {
 		const zone = r.zones[r.next],
@@ -253,4 +265,36 @@ export function update(r: Race, p: Driver, dt: number) {
 					: "Finished",
 			);
 	}
+}
+
+// Search only the active checkpoint interval. A nearby crossing or later lap
+// must never steal guidance from the current leg.
+export function guidance(r: Race, p: Driver) {
+	const end = r.next === r.path.length - 1 ? r.line.length - 1 : r.next * 10;
+	let index = (r.next - 1) * 10,
+		best = Infinity;
+	for (let i = index; i <= end; i++) {
+		const [x, z] = r.line[i],
+			d = Math.hypot(x - p.x, z - p.z);
+		if (d < best) {
+			index = i;
+			best = d;
+		}
+	}
+	const [x, z] = r.path[r.next];
+	const gate = point(r.path, r.next - 0.5);
+	const missed =
+		best > 19 ||
+		(index === end && Math.hypot(x - p.x, z - p.z) > 21) ||
+		(p.x - x) * Math.sin(gate.a) - (p.z - z) * Math.cos(gate.a) > 9;
+	const [tx, tz] = missed
+		? [x, z]
+		: r.line[
+				Math.min(
+					r.line.length - 1,
+					index + Math.min(7, 3 + Math.floor(Math.abs(p.v) / 10)),
+				)
+			];
+	const angle = Math.atan2(tx - p.x, p.z - tz) - (p.a - p.slip);
+	return { index, missed, angle };
 }
