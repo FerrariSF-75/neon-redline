@@ -42,3 +42,6 @@
 ## City detail and daily challenge
 - Added six district landmarks, balconies, rooftop installations, animated displays, shop fronts, parking areas, street furniture, road wear and rain-dependent reflections.
 - Added a daily stock-car trial, anonymous global standings, personal bests, and the fastest replay as an optional non-contact ghost.
+
+## Pursuit pressure
+- Nearby police contribute 10% more pressure. Red fields add 35 percentage points of capture and immediately trigger capture at 65% or higher if the car survives.

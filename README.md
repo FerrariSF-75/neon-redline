@@ -62,7 +62,7 @@ The Drift lab has two independent 45 m scoring challenges. Completed rings turn 
 
 MANHUNT defaults to Shuffle. The route picker also offers Prism vault and Reactor. Shuffle selects one of 100 distinct circuits on the Vanta City road graph, excludes the last 40 choices in local storage, and varies start, direction and fields. Restart draws a new circuit. Career invitations and map markers retain their named courses.
 
-Press M to see the remaining route. Gold rings collect tokens, green repairs, white outlines the current gate, and red fields cut speed by 42%, drain up to 15 nitrous, cost 7 plus heat in HP and add 12 capture points. A field triggers once per lap. The final ring shares the launch point and appears in 3D after gate one. Shuffled runs count toward pursuit progression separately from the two named course records.
+Press M to see the remaining route. Gold rings collect tokens, green repairs, white outlines the current gate, and red fields cut speed by 42%, drain up to 15 nitrous, cost 7 plus heat in HP and add 35 capture points. A field triggers once per lap. The final ring shares the launch point and appears in 3D after gate one. Shuffled runs count toward pursuit progression separately from the two named course records.
 
 ## Daily trial
 Every UTC day uses a different circuit from a shuffled 100-day sequence. The stock Kairo S2 starts at full health with no traffic or rain. R restarts the clock and run. Toggle Leader ghost on the board before starting. No ghost appears until someone finishes.

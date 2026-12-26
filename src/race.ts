@@ -1,6 +1,7 @@
 import { zoneBonus } from "./drift";
 import { spawn, type Driver } from "./drive";
 import { route, dist, type Point } from "./roads";
+export const barrierPenalty = 35;
 export const rivals = ["Juno", "Rook", "Nyx"];
 export const modes = ["Rookie", "Street", "Pro", "Elite", "Nightmare"];
 export const multipliers = [0.8, 1, 1.13, 1.25, 1.4];
@@ -164,7 +165,7 @@ function director(r: Race, p: Driver, dt: number) {
 	r.stale += dt;
 	const drone = h >= 3 && surge && Math.sin(t * 1.7 + r.phase) > 0.35;
 	const risk =
-		(Math.min(near, 2) * (0.96 + 0.16 * h) +
+		(Math.min(near, 2) * 1.1 * (0.96 + 0.16 * h) +
 			(drone ? 1 : 0) +
 			Math.max(0, r.stale - 4) * 2 +
 			Math.max(0, 15 - Math.abs(p.v)) * 0.39 +
@@ -285,6 +286,7 @@ export function update(r: Race, p: Driver, dt: number) {
 	if (r.hunt) {
 		r.warning = Math.max(0, r.warning - dt);
 		hitFields(r, p);
+		if (r.capture >= 100 && p.hp > 0) return end(r, "Captured");
 		director(r, p, dt);
 	} else if (r.limit && r.time > r.limit) end(r, "Time expired");
 	if (r.done) return;
@@ -401,7 +403,7 @@ function hitFields(r: Race, p: Driver) {
 			p.hit = Math.max(p.hit, 0.4);
 			p.n = Math.max(0, p.n - 15);
 			p.boost = false;
-			r.capture += 12;
+			r.capture = Math.min(100, r.capture + barrierPenalty);
 			break;
 		}
 	}

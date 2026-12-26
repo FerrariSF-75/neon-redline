@@ -2,6 +2,7 @@ import { drivers } from "./career";
 import * as T from "three";
 import { flat, box, car } from "./car";
 import {
+	barrierPenalty,
 	events,
 	guidance,
 	point,
@@ -212,7 +213,11 @@ export function course(city: T.Group) {
 		if (warning) {
 			warning.hidden = r.warning <= 0;
 			warning.textContent =
-				"RED FIELD HIT　−" + (7 + r.heat) + " HP　−15 N₂O　+12 CAPTURE";
+				"RED FIELD HIT　−" +
+				(7 + r.heat) +
+				" HP　−15 N₂O　+" +
+				barrierPenalty +
+				"% CAPTURE";
 		}
 		const info = document.getElementById("info");
 		if (info) {

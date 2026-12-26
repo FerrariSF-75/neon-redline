@@ -30,7 +30,7 @@ test("red fields take speed, charge and HP once on contact and a wide pass stays
 		expect(p.hp).toBe(offset ? 100 : 91);
 		expect(p.v).toBeCloseTo(offset ? 40 : 23.2);
 		expect(p.n).toBe(offset ? 100 : 85);
-		if (!offset) expect(r.capture).toBeGreaterThan(11);
+		expect(r.capture).toBeCloseTo(offset ? 0 : 35, 1);
 	}
 });
 test("every pursuit circuit fits the display pool and closes in gate order", () => {
@@ -49,4 +49,17 @@ test("every pursuit circuit fits the display pool and closes in gate order", () 
 		}
 		expect(r.next, loop.join("-")).toBe(1);
 	}
+});
+test("a red barrier captures a driver at exactly 65 percent", () => {
+	const r = begin(16),
+		p = spawn();
+	r.time = 0;
+	r.next = 2;
+	r.capture = 65;
+	r.zones[2].hazard = true;
+	Object.assign(p, point(r.path, 2, r.zones[2].lane));
+	p.v = 40;
+	update(r, p, step);
+	expect(r.outcome).toBe("Captured");
+	expect(r.capture).toBe(100);
 });
