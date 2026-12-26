@@ -61,13 +61,17 @@ const exits = Array.from(
 	{ length: Math.max(...edges.map((e) => Math.max(e.a, e.b))) + 1 },
 	(_, j) => edges.filter((e) => e.a === j || e.b === j),
 );
-function spawnTraffic() {
+export function spawnTraffic() {
 	return edges.flatMap((edge, i) => {
-		const n = Math.max(2, Math.floor(edge.path.length / 5));
+		const n = 4 * Math.max(1, Math.floor(((edge.path.length - 1) * 6) / 34));
 		return Array.from({ length: n }, (_, j) => {
 			const dir = j % 2 ? 1 : -1,
-				lane = j % 4 < 2 ? 2.35 : 5.95,
-				s = ((j + 0.53) / n) * (edge.path.length - 1);
+				inner = j % 4 < 2,
+				lane = inner ? 1.82 + 0.28 * Math.sin(i + j * 1.9) : 5.65,
+				base = (inner ? 15 : 10) + ((i * 17 + j * 7) % 6),
+				s =
+					2 +
+					((j + 0.5 + Math.sin(i + j * 2) * 0.16) / n) * (edge.path.length - 5);
 			const pos = point(edge.path, s, dir * lane);
 			return {
 				...pos,
@@ -76,9 +80,10 @@ function spawnTraffic() {
 				dir,
 				lane,
 				s,
-				seed: i * 157 + j,
-				base: 10 + ((i * 3 + j * 7) % 10),
-				v: 13,
+				seed: i * 1009 + j,
+				base,
+				v: base,
+				range: Infinity,
 				cool: 0,
 				yielding: false,
 			};
@@ -88,7 +93,7 @@ function spawnTraffic() {
 export function traffic(city: T.Group) {
 	const cars = spawnTraffic(),
 		cube = new T.BoxGeometry(),
-		capacity = 80;
+		capacity = 144;
 	const parts = [
 		new T.MeshStandardMaterial({ metalness: 0.45, roughness: 0.42 }),
 		new T.MeshStandardMaterial({ color: 0x0b1224 }),
@@ -139,17 +144,21 @@ export function traffic(city: T.Group) {
 		mesh.count++;
 	}
 	let time = 0;
-	let spawnAge = 0;
+	let spawnAge = 0,
+		launched = false;
 	const close: ReturnType<typeof spawnTraffic> = [];
 	function reset() {
 		spawnAge = 0;
+		launched = false;
+		for (const car of cars) car.range = Infinity;
 		close.length = 0;
 	}
 
 	function tick(p: Driver, r: Race | null, damage: number) {
 		if (r && r.time < 0) return;
 		time += step;
-		spawnAge += step;
+		if (Math.abs(p.v) > 1) launched = true;
+		if (launched) spawnAge += step;
 		// Local following and intersection yielding only need a 10 Hz decision rate.
 		if (Math.floor(time * 10) !== Math.floor((time - step) * 10)) {
 			for (const b of close) {
@@ -189,7 +198,7 @@ export function traffic(city: T.Group) {
 				}
 			});
 		for (const b of cars) {
-			if (r && (r.hunt || b.seed % 3 !== 0)) continue;
+			if (r && (r.hunt || b.seed % 7 >= 3)) continue;
 			b.cool = Math.max(0, b.cool - step);
 			b.v += ((b.yielding ? 0 : b.base) - b.v) * step * (b.yielding ? 4 : 0.66);
 			b.s += (b.dir * b.v * step) / 6;
@@ -205,7 +214,7 @@ export function traffic(city: T.Group) {
 			const [x, z] = b.edge.path[j];
 			if (Math.abs(x - p.x) > 330 || Math.abs(z - p.z) > 330) {
 				b.yielding = false;
-				b.x = Infinity;
+				b.x = b.range = Infinity;
 				continue;
 			}
 			const pos = point(b.edge.path, b.s, b.dir * b.lane);
@@ -226,26 +235,27 @@ export function traffic(city: T.Group) {
 					Math.atan2(Math.sin(heading - b.a), Math.cos(heading - b.a)) * 0.08;
 			}
 			const separation = Math.hypot(b.x - p.x, b.z - p.z);
+			b.range = separation;
 			if (separation < 80) close.push(b);
-			if (spawnAge > 1.75 && separation < 5 && contact(p, b, damage)) {
+			if (spawnAge > 1.25 && separation < 5 && contact(p, b, damage)) {
 				if (!b.cool) b.v *= 0.6;
 				b.cool = 0.55;
 			}
 		}
 	}
-	function render(p: Driver, r: Race | null) {
+	function render(_p: Driver, r: Race | null) {
 		for (const m of parts) m.count = 0;
-		let count = 0;
+
 		if (!r?.hunt)
-			for (const b of cars) {
-				if (r && b.seed % 3 !== 0) continue;
-				if (
-					Math.abs(p.x - b.x) > 268 ||
-					Math.abs(p.z - b.z) > 268 ||
-					count >= capacity
+			for (const b of cars
+				.filter(
+					(b) =>
+						b.range < 268 &&
+						(spawnAge > 1.25 || b.range > 4.6) &&
+						(!r || b.seed % 7 < 3),
 				)
-					continue;
-				count++;
+				.sort((a, b) => a.range - b.range)
+				.slice(0, capacity)) {
 				const type = b.seed % 4,
 					h = [0.7, 0.64, 0.74, 0.85][type],
 					length = [4.25, 4.55, 4.7, 4.35][type];
