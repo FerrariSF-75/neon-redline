@@ -4,6 +4,7 @@ import { practice, boundary, telemetry, tires } from "./practice";
 import { assists, setups, tuning } from "./drift";
 import { effects } from "./effects";
 import { atlas, selectMap } from "./map";
+import { nitrousThreshold, criticalHP } from "./drive";
 import { modes, multipliers, heatNames, end } from "./race";
 import { nearest, nodes, height, district, districts, route } from "./roads";
 import { createRoot } from "react-dom/client";
@@ -461,9 +462,10 @@ function frame(now: number) {
 				(p.v < 0 ? "R" : "D" + (1 + Math.floor(p.v / 14))) +
 				"\nN₂O " +
 				Math.round(p.n) +
-				"%  ·  HP " +
+				(p.boost ? "% BOOST" : p.n <= nitrousThreshold ? "% LOCKED" : "%") +
+				"  ·  HP " +
 				Math.round(p.hp) +
-				(p.hp < 35 ? " · CRITICAL" : "");
+				(p.hp < criticalHP ? " · CRITICAL ↓" : "");
 	}
 	camera.updateProjectionMatrix();
 	renderer.render(scene, camera);

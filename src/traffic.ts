@@ -1,7 +1,7 @@
 import * as T from "three";
 import { edges, height, nearest } from "./roads";
 import { point, rival, type Race } from "./race";
-import { dent, step, type Driver } from "./drive";
+import { dent, maxSpeed, step, type Driver } from "./drive";
 function crashState() {
 	return { vx: 0, vz: 0, spin: 0, timer: 0, front: 0, rear: 0, side: 0 };
 }
@@ -76,7 +76,7 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 			Math.abs(normal) < 0.58 ? "side" : normal > 0 ? "front" : "rear";
 		body[panel] = Math.min(0.68, body[panel] + Math.max(0, impact - 3) * 0.016);
 	}
-	p.v = Math.max(-14, Math.min(91, p.v + impulse * forward));
+	p.v = Math.max(-14, Math.min(maxSpeed, p.v + impulse * forward));
 	p.side = Math.max(-24, Math.min(24, p.side + impulse * right));
 	if (!p.hit && impact > 1) {
 		p.hit = 0.52;

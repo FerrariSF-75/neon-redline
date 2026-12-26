@@ -24,3 +24,7 @@
 ## Race traffic preview
 - Sprint, Circuit and Elimination rivals now look for passing lanes and brake when blocked. Traffic stays active near opponents even outside the player's view.
 - Rivals and traffic exchange impacts. Dents and integrity loss reduce a rival's pace. Rival routes still follow the race spline.
+
+## Power and damage preview
+- Starting nitrous requires more than 25% charge. Active boosts can drain the tank. The speed display shows BOOST or LOCKED.
+- Increased high-speed engine power and nitrous thrust. Below 35 HP, engine and nitrous output drop and drag increases. Use node boost-smoke.mjs for the browser check.

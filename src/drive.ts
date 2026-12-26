@@ -1,4 +1,7 @@
 import { control, driftState, score, tuning } from "./drift";
+export const nitrousThreshold = 25,
+	criticalHP = 35,
+	maxSpeed = 104;
 export const step = 1 / 120;
 export const clamp = (x: number, min: number, max: number) =>
 	Math.min(max, Math.max(min, x));
@@ -80,7 +83,7 @@ export function drive(
 		v = Math.abs(p.v);
 	const gas = +!!k.KeyW,
 		reverse = +!!k.KeyS;
-	p.boost = !!k.ShiftLeft && p.n > (p.boost ? 0 : 4) && p.v > 5;
+	p.boost = !!k.ShiftLeft && p.n > (p.boost ? 0 : nitrousThreshold) && p.v > 5;
 	p.n = clamp(p.n + step * (p.boost ? -26 : limited ? 0 : 7), 0, 100);
 	const steer = Number(k.axis || 0) || +!!k.KeyD - +!!k.KeyA;
 	p.steer = follow(p.steer, steer, steer ? 10 : 15);
@@ -94,17 +97,20 @@ export function drive(
 		(Math.hypot(p.x - surface.x, p.z - surface.z) > surface.width - 2
 			? 0.76
 			: 1);
+	const health = p.hp < criticalHP ? 0.38 + (0.34 * p.hp) / criticalHP : 1;
+	const highGear = clamp((v - 36) / 18, 0, 1);
 	const thrust =
-		(20 + power) *
+		health *
+		(20 + power + 6 * highGear) *
 		(1 - 0.38 * clamp(v / 65, 0, 1)) *
 		(0.65 + 0.35 * Math.min(1, p.hp / 45));
 	const acc =
 		(p.gas * (p.v < 0 ? 30 : thrust) -
 			p.brake * (p.v > 0.1 ? 32 * traction : 9) +
-			(p.boost ? 24 : 0) -
-			0.0038 * p.v * v) /
+			(p.boost ? 34 * health : 0) -
+			(0.0038 + 0.004 * (1 - health)) * p.v * v) /
 		mass;
-	p.v = clamp(p.v + step * acc, -14, 91);
+	p.v = clamp(p.v + step * acc, -14, maxSpeed);
 	p.v =
 		Math.sign(p.v) *
 		Math.max(
