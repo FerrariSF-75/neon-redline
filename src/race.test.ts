@@ -63,6 +63,7 @@ test("legacy saves retain resources and archive unrelated times", () => {
 	expect(data.best[0]).toBe(0);
 });
 import { drive } from "./drive";
+import { rivalContacts } from "./traffic";
 import { nearest } from "./roads";
 function simulate(
 	id: number,
@@ -71,6 +72,7 @@ function simulate(
 	vehicle: number,
 	follow: boolean,
 	seed = 15,
+	physical = false,
 ) {
 	const r = begin(id, difficulty, heat, false, () => {
 		seed = (seed * 16807) % 2147483647;
@@ -108,6 +110,7 @@ function simulate(
 				r.hunt,
 			);
 		}
+		if (physical && r.time >= 0) rivalContacts(r, p, difficulty);
 		update(r, p, step);
 	}
 	return [r.outcome, r.tokens, Math.round(r.capture), r.next, Math.round(p.hp)];
@@ -161,5 +164,22 @@ test("every race accepts the marked road through bends and junctions", () => {
 			}
 		}
 		expect(r.done, r.name).toBe(true);
+	}
+});
+
+test("physical police contacts allow skilled escapes", () => {
+	for (const heat of [1, 5]) {
+		const outcomes = Array.from({ length: 12 }, (_, i) =>
+			simulate(
+				heat === 1 ? 16 : 17,
+				heat,
+				heat === 1 ? 0.8 : 1.4,
+				5,
+				true,
+				i + 1,
+				true,
+			),
+		);
+		expect(outcomes.some((row) => row[0] === "Escaped")).toBe(true);
 	}
 });

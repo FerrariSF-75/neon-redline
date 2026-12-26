@@ -46,3 +46,28 @@ test("garage exits are safe while waiting to launch", () => {
 		expect(p.hp, "garage " + i).toBe(100);
 	}
 });
+import { advanceCrash } from "./traffic";
+test("offset rear strike transfers linear and angular momentum and dents both cars", () => {
+	const b = spawnTraffic()[0],
+		p = spawn(
+			b.x + Math.sin(b.a) * -3.9 + Math.cos(b.a) * 0.8,
+			b.z + Math.cos(b.a) * 3.9 + Math.sin(b.a) * 0.8,
+		);
+	p.a = b.a;
+	p.v = 42;
+	b.v = 12;
+	const x = b.x,
+		z = b.z,
+		a = b.a;
+	expect(contact(p, b, 1)).toBe(true);
+	expect(p.frontDent).toBeGreaterThan(0);
+	expect(b.crash.rear).toBeGreaterThan(0);
+	expect(Math.hypot(b.crash.vx, b.crash.vz)).toBeGreaterThan(12);
+	expect(p.v).toBeLessThan(30);
+	for (let i = 0; i < 36; i++) advanceCrash(b);
+	expect(Math.abs(b.a - a)).toBeGreaterThan(0.2);
+	expect(Math.hypot(b.x - x, b.z - z)).toBeGreaterThan(2);
+	for (let i = 0; i < 480 && b.crash.timer; i++) advanceCrash(b);
+	expect(b.crash.timer).toBe(0);
+	expect(b.v).toBeLessThan(5);
+});

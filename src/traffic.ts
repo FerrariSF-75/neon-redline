@@ -1,16 +1,26 @@
 import * as T from "three";
 import { edges, height, nearest } from "./roads";
 import { point, rival, type Race } from "./race";
-import { step, type Driver } from "./drive";
-type Vehicle = { x: number; z: number; a: number; v: number };
+import { dent, step, type Driver } from "./drive";
+function crashState() {
+	return { vx: 0, vz: 0, spin: 0, timer: 0, front: 0, rear: 0, side: 0 };
+}
+type Vehicle = {
+	crash?: ReturnType<typeof crashState>;
+	x: number;
+	z: number;
+	a: number;
+	v: number;
+};
 // Resolve three overlapping contact circles per body so side swipes preserve speed.
-export function contact(p: Driver, b: Vehicle, damage: number) {
+export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 	if (Math.abs(p.x - b.x) > 5 || Math.abs(p.z - b.z) > 5) return false;
 	const sx = Math.sin(p.a),
 		sz = -Math.cos(p.a),
 		ux = Math.sin(b.a),
 		uz = -Math.cos(b.a);
-	let depth = 0,
+	let lever = 0,
+		depth = 0,
 		nx = 0,
 		nz = 0;
 	for (const f of [-1.25, 0, 1.25])
@@ -19,6 +29,7 @@ export function contact(p: Driver, b: Vehicle, damage: number) {
 				dz = p.z + sz * f - b.z - uz * h,
 				d = Math.hypot(dx, dz);
 			if (2.1 - d > depth) {
+				lever = h;
 				depth = 2.1 - d;
 				nx = d ? dx / d : uz;
 				nz = d ? dz / d : -ux;
@@ -30,9 +41,12 @@ export function contact(p: Driver, b: Vehicle, damage: number) {
 		c = Math.cos(a);
 	const forward = nx * s - nz * c,
 		right = nx * c + nz * s;
+	const body = b.crash;
+	const vx = body?.timer ? body.vx : b.v * ux,
+		vz = body?.timer ? body.vz : b.v * uz;
 	const impact = Math.max(
 		0,
-		b.v * (ux * nx + uz * nz) - p.v * forward - p.side * right,
+		vx * nx + vz * nz - p.v * forward - p.side * right,
 	);
 	p.x += nx * depth;
 	p.z += nz * depth;
@@ -42,11 +56,41 @@ export function contact(p: Driver, b: Vehicle, damage: number) {
 		p.x = road.x + (p.x - road.x) * ratio;
 		p.z = road.z + (p.z - road.z) * ratio;
 	}
-	p.v += impact * forward * 0.89;
-	p.side += impact * right * 0.89;
+	// Strong frontal hits scrub momentum. Keep rear shoves from launching the player.
+	const impulse = Math.min(
+		impact * (body ? 0.66 : police ? 0.83 : 1.04),
+		forward > 0 ? 16 : 105,
+	);
+	if (body && impact > 1) {
+		// Inelastic impulse, with torque from the longitudinal contact arm.
+		const normal = nx * ux + nz * uz,
+			cross = nx * uz - nz * ux;
+		body.vx = vx - nx * impulse * 0.86;
+		body.vz = vz - nz * impulse * 0.86;
+		body.spin = Math.max(
+			-4.6,
+			Math.min(4.6, body.spin + lever * cross * impulse * 0.16),
+		);
+		body.timer = Math.min(3.6, 0.45 + impact * 0.063);
+		const panel =
+			Math.abs(normal) < 0.58 ? "side" : normal > 0 ? "front" : "rear";
+		body[panel] = Math.min(0.68, body[panel] + Math.max(0, impact - 3) * 0.016);
+	}
+	p.v = Math.max(-14, Math.min(91, p.v + impulse * forward));
+	p.side = Math.max(-24, Math.min(24, p.side + impulse * right));
 	if (!p.hit && impact > 1) {
-		p.hit = 0.45;
-		p.hp = Math.max(0, p.hp - Math.min(22, (impact - 1) * 0.48) * damage);
+		p.hit = 0.52;
+		if (impact > 5) {
+			p.v *=
+				1 - Math.min(police ? 0.34 : 0.24, impact * (police ? 0.022 : 0.009));
+			dent(p, nx, nz, impact, damage);
+			p.notice = police ? "POLICE HIT" : "IMPACT";
+			p.flash = 0.85;
+		}
+		p.hp = Math.max(
+			0,
+			p.hp - Math.min(36, (impact - 1) * (police ? 0.72 : 0.81)) * damage,
+		);
 	}
 	if (p.chain) {
 		p.notice = "CHAIN LOST";
@@ -84,11 +128,50 @@ export function spawnTraffic() {
 				base,
 				v: base,
 				range: Infinity,
-				cool: 0,
+				crash: crashState(),
 				yielding: false,
 			};
 		});
 	});
+}
+export function advanceCrash(b: ReturnType<typeof spawnTraffic>[number]) {
+	const c = b.crash;
+	c.timer = Math.max(0, c.timer - step);
+	b.x += c.vx * step;
+	b.z += c.vz * step;
+	b.a += c.spin * step;
+	const road = nearest(b.x, b.z);
+	if (road.clearance > 0 && Number.isFinite(road.clearance)) {
+		const nx = (b.x - road.x) / (road.width + road.clearance),
+			nz = (b.z - road.z) / (road.width + road.clearance);
+		const strike = Math.max(0, c.vx * nx + c.vz * nz);
+		b.x -= nx * road.clearance;
+		b.z -= nz * road.clearance;
+		c.vx -= nx * strike * 1.26;
+		c.vz -= nz * strike * 1.26;
+	}
+	const drag = Math.exp(-1.48 * step);
+	c.vx *= drag;
+	c.vz *= drag;
+	c.spin *= Math.exp(-1.9 * step);
+	b.v = Math.hypot(c.vx, c.vz);
+	if (!c.timer) {
+		let best = Infinity;
+		for (const edge of edges)
+			for (const [i, [x, z]] of edge.path.entries()) {
+				const d = (b.x - x) ** 2 + (b.z - z) ** 2;
+				if (d < best) {
+					best = d;
+					b.edge = edge;
+					b.s = i;
+				}
+			}
+		b.dir = Math.cos(point(b.edge.path, b.s).a - b.a) > 0 ? 1 : -1;
+		b.base = Math.max(
+			5,
+			b.base * (1 - 0.45 * Math.max(c.front, c.rear, c.side)),
+		);
+	}
 }
 export function traffic(city: T.Group) {
 	const cars = spawnTraffic(),
@@ -186,20 +269,16 @@ export function traffic(city: T.Group) {
 		}
 		close.length = 0;
 
-		if (r)
-			r.bots.forEach((bot, i) => {
-				const pos = rival(r, i);
-				if (contact(p, { ...pos, v: bot.v }, damage)) {
-					bot.v *= 0.95;
-					bot.lane = Math.min(
-						6,
-						Math.max(-6, bot.lane + (bot.lane > 0 ? 0.11 : -0.11)),
-					);
-				}
-			});
+		if (r) rivalContacts(r, p, damage);
 		for (const b of cars) {
 			if (r && (r.hunt || b.seed % 7 >= 3)) continue;
-			b.cool = Math.max(0, b.cool - step);
+			if (b.crash.timer > 0) {
+				advanceCrash(b);
+				b.range = Math.hypot(b.x - p.x, b.z - p.z);
+				if (b.range < 80) close.push(b);
+				if (b.range < 5 && spawnAge > 1.25) contact(p, b, damage);
+				continue;
+			}
 			b.v += ((b.yielding ? 0 : b.base) - b.v) * step * (b.yielding ? 4 : 0.66);
 			b.s += (b.dir * b.v * step) / 6;
 			if (b.s < 0 || b.s > b.edge.path.length - 1) {
@@ -237,10 +316,7 @@ export function traffic(city: T.Group) {
 			const separation = Math.hypot(b.x - p.x, b.z - p.z);
 			b.range = separation;
 			if (separation < 80) close.push(b);
-			if (spawnAge > 1.25 && separation < 5 && contact(p, b, damage)) {
-				if (!b.cool) b.v *= 0.6;
-				b.cool = 0.55;
-			}
+			if (spawnAge > 1.25 && separation < 5) contact(p, b, damage);
 		}
 	}
 	function render(_p: Driver, r: Race | null) {
@@ -258,7 +334,8 @@ export function traffic(city: T.Group) {
 				.slice(0, capacity)) {
 				const type = b.seed % 4,
 					h = [0.7, 0.64, 0.74, 0.85][type],
-					length = [4.25, 4.55, 4.7, 4.35][type];
+					length = [4.25, 4.55, 4.7, 4.35][type] - b.crash.front - b.crash.rear;
+				const shift = (b.crash.front - b.crash.rear) / 2;
 				root.position.set(b.x, height(b.x, b.z), b.z);
 				root.rotation.set(
 					height(b.x + Math.sin(b.a), b.z - Math.cos(b.a)) - root.position.y,
@@ -268,14 +345,14 @@ export function traffic(city: T.Group) {
 				);
 				root.updateMatrix();
 				const color = colors[b.seed % colors.length];
-				piece(0, 0, 0.59, 0, 1.92, h, length, color);
+				piece(0, 0, 0.59, shift, 1.92 - b.crash.side * 0.65, h, length, color);
 				const roof = [1.53, 1.27, 1.66, 1.96][type],
 					back = [0.37, 0.07, 0.26, 0.55][type],
 					depth = [2.82, 2.23, 3.16, 2.99][type];
 				piece(1, 0, (roof + 0.83) / 2, back, 1.66, roof - 0.83, depth);
 				piece(0, 0, roof, back, 1.7, 0.089, depth, color);
-				piece(1, 0, 0.41, length / 2, 1.75, 0.18, 0.065);
-				piece(1, 0, 0.5, -length / 2, 1.55, 0.24, 0.05);
+				piece(1, 0, 0.41, shift + length / 2, 1.75, 0.18, 0.065);
+				piece(1, 0, 0.5, shift - length / 2, 1.55, 0.24, 0.05);
 				for (const s of [-1, 1])
 					piece(
 						0,
@@ -288,8 +365,24 @@ export function traffic(city: T.Group) {
 						color,
 					);
 				for (const side of [-1, 1]) {
-					piece(2, side * 0.65, 0.78, length / 2, 0.48, 0.105, 0.04);
-					piece(3, side * 0.65, 0.79, -length / 2, 0.5, 0.11, 0.04);
+					piece(
+						2,
+						side * 0.65,
+						0.78 - b.crash.rear * 0.4,
+						shift + length / 2,
+						0.48,
+						0.105,
+						0.04,
+					);
+					piece(
+						3,
+						side * 0.65,
+						0.79 - b.crash.front * 0.4,
+						shift - length / 2,
+						0.5,
+						0.11,
+						0.04,
+					);
 					for (const z of [-1.4, 1.4])
 						piece(4, side * 0.91, 0.32, z, 0.22, 0.64, 0.68);
 				}
@@ -300,4 +393,22 @@ export function traffic(city: T.Group) {
 		}
 	}
 	return { reset, render, tick, count: cars.length };
+}
+
+export function rivalContacts(r: Race, p: Driver, damage: number) {
+	r.bots.forEach((bot, i) => {
+		const pos = rival(r, i);
+		const ready = !p.hit;
+		if (contact(p, { ...pos, v: bot.v }, damage, r.hunt)) {
+			if (r.hunt && ready && p.hit) {
+				r.capture += 2 + r.heat * 0.65;
+				bot.regroup = 2.6;
+				bot.v *= 0.57;
+			} else if (!r.hunt) bot.v *= 0.95;
+			bot.lane = Math.min(
+				6,
+				Math.max(-6, bot.lane + (bot.lane > 0 ? 0.11 : -0.11)),
+			);
+		}
+	});
 }

@@ -25,6 +25,10 @@ export function spawn(x = 0, z = 80) {
 		hp: 100,
 		boost: false,
 		slide: false,
+		frontDent: 0,
+		rearDent: 0,
+		leftDent: 0,
+		rightDent: 0,
 		hit: 0,
 	};
 }
@@ -147,13 +151,18 @@ export function drive(
 			impact = Math.max(0, vx * nx + vz * nz);
 		p.x = edge.x + nx * edge.width;
 		p.z = edge.z + nz * edge.width;
-		vx -= nx * impact * 1.12;
-		vz -= nz * impact * 1.12;
+		vx -= nx * impact * (impact > 18 ? 1.22 : 1.12);
+		vz -= nz * impact * (impact > 18 ? 1.22 : 1.12);
 		p.v = vx * sin - vz * cos;
 		p.side = vx * cos + vz * sin;
 		if (impact > 4 && !p.hit) {
-			p.hit = 0.35;
-			p.hp = Math.max(0, p.hp - (impact - 4) * damage * 0.64);
+			p.hit = 0.46;
+			dent(p, -nx, -nz, impact, damage);
+			p.v *= 1 - Math.min(0.38, Math.max(0, impact - 18) * 0.012);
+			p.hp = Math.max(
+				0,
+				p.hp - (impact - 4) * damage * (impact > 18 ? 0.88 : 0.64),
+			);
 		}
 	}
 	score(p, step, mode, d > edge.width);
@@ -174,4 +183,24 @@ export function drive(
 	p.roll += step * p.rollRate;
 	p.pitch += step * p.pitchRate;
 	p.compression += step * p.spring;
+}
+
+export function dent(
+	p: Driver,
+	nx: number,
+	nz: number,
+	impact: number,
+	damage: number,
+) {
+	const forward = nx * Math.sin(p.a) - nz * Math.cos(p.a),
+		right = nx * Math.cos(p.a) + nz * Math.sin(p.a);
+	const zone =
+		Math.abs(forward) < 0.58
+			? right > 0
+				? "leftDent"
+				: "rightDent"
+			: forward < 0
+				? "frontDent"
+				: "rearDent";
+	p[zone] = Math.min(0.63, p[zone] + (impact - 4) * 0.016 * damage);
 }

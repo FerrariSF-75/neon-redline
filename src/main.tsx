@@ -265,6 +265,8 @@ function frame(now: number) {
 
 	if (menu) {
 		(scene.fog as T.FogExp2).color.set("#412355");
+		active.deform(0, 0, 0, 0);
+		active.body.scale.z = 1;
 		active.body.rotation.set(0, 0, 0);
 		active.body.position.y = 0;
 		g.rotation.x = 0;
@@ -363,7 +365,7 @@ function frame(now: number) {
 		});
 		active.glow.intensity =
 			(k.KeyS || p.boost ? 12 : 3) * (p.hp < 40 ? 0.28 : 1);
-		active.body.scale.z = 0.97 + 0.03 * Math.min(1, p.hp / 60);
+		active.deform(p.frontDent, p.rearDent, p.leftDent, p.rightDent);
 		heading += (a - pose.slip * 0.86 - heading) * (1 - Math.exp(-dt * 10));
 		const dir = view === 2 ? a : heading;
 		const behind =

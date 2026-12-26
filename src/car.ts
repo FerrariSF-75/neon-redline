@@ -299,5 +299,43 @@ export function car(id = 0) {
 	for (const child of [...g.children])
 		if (!wheels.some((w) => w.parent === child)) body.add(child);
 	g.add(body, light);
-	return { g, body, paint, wheels, wing, glow, light };
+	// Keep a rest mesh for every body panel. Apply dents in chassis space
+	// only when the accumulated impact changes, leaving axles independent.
+	const panels = body.children
+		.filter((o): o is T.Mesh => o instanceof T.Mesh)
+		.map((o) => {
+			o.updateMatrix();
+			const attr = o.geometry.getAttribute("position");
+			return {
+				o,
+				attr,
+				original: attr.clone(),
+				inverse: o.matrix.clone().invert(),
+			};
+		});
+	let previous = "0,0,0,0";
+	function deform(front: number, rear: number, left: number, right: number) {
+		const key = [front, rear, left, right].join();
+		if (key === previous) return;
+		previous = key;
+		const vertex = new T.Vector3();
+		for (const { o, attr, original, inverse } of panels) {
+			for (let i = 0; i < attr.count; i++) {
+				vertex.fromBufferAttribute(original, i).applyMatrix4(o.matrix);
+				const end = Math.max(0, Math.abs(vertex.z) - 1.36);
+				const dent = end * (vertex.z < 0 ? front : rear);
+				vertex.z -= Math.sign(vertex.z) * dent;
+				vertex.y += dent * (vertex.y > 0.5 ? 0.22 : -0.09);
+				vertex.x -=
+					Math.sign(vertex.x) *
+					Math.max(0, Math.abs(vertex.x) - 0.65) *
+					(vertex.x < 0 ? left : right);
+				vertex.applyMatrix4(inverse);
+				attr.setXYZ(i, vertex.x, vertex.y, vertex.z);
+			}
+			attr.needsUpdate = true;
+			o.geometry.computeVertexNormals();
+		}
+	}
+	return { g, body, paint, wheels, wing, glow, light, deform };
 }
