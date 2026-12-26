@@ -62,10 +62,9 @@ export function begin(
 	random = Math.random,
 	course?: { ids: number[]; name: string },
 ) {
-	const e =
-			course && events[id].kind === "Manhunt"
-				? event(course.name, "Manhunt", course.ids, events[id].rating)
-				: events[id],
+	const e = course
+			? event(course.name, events[id].kind, course.ids, events[id].rating)
+			: events[id],
 		hunt = e.kind === "Manhunt",
 		level = Math.max(0, multipliers.indexOf(difficulty));
 	const racers = ["Sprint", "Circuit", "Elimination"].includes(e.kind);
@@ -111,6 +110,7 @@ export function begin(
 		capture: 0,
 		fieldHits: 0,
 		warning: 0,
+		daily: false,
 		shuffled: !!course,
 		tokens: 0,
 		required: Math.min(13, 2 + heat + level + (hard ? 1 : 0)),

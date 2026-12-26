@@ -1,3 +1,4 @@
+import { cityArt, landmarks } from "./cityArt";
 import { markings } from "./markings";
 import * as T from "three";
 import { edges, height, nearest, district } from "./roads";
@@ -11,27 +12,10 @@ export const palette = [
 	"#ef465e",
 ];
 export function terrain(city: T.Group, towers: T.Material[]) {
-	const signs = palette.map((color, i) => {
-		const canvas = document.createElement("canvas");
-		canvas.width = 512;
-		canvas.height = 128;
-		const ctx = canvas.getContext("2d");
-		if (ctx) {
-			ctx.fillStyle = "#0a0920";
-			ctx.fillRect(0, 0, 512, 128);
-			ctx.fillStyle = color;
-			ctx.font = "italic 900 76px sans-serif";
-			ctx.fillText(
-				["ARC", "APEX   //", "FORGE", "MARINA", "VANTA", "SUB   09"][i],
-				24,
-				86,
-			);
-			ctx.fillRect(0, 110, 512, 6);
-		}
-		const map = new T.CanvasTexture(canvas);
-		map.colorSpace = T.SRGBColorSpace;
-		return new T.MeshBasicMaterial({ map });
-	});
+	const art = cityArt(palette),
+		signs = art.ads.map((ad) => ad.mat);
+	landmarks(city, palette);
+	const wetness = { value: 0 };
 	const active = new Map<number, T.Group>(),
 		cube = new T.BoxGeometry(),
 		steel = flat("#10142a"),
@@ -83,6 +67,7 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 		c.fillStyle = "#8292b1";
 		for (let n = 0; n < 8000; n++)
 			c.fillRect(x + random() * 400, z + random() * 400, random() * 2, 0.4);
+		c.globalAlpha = 1;
 		const tex = new T.CanvasTexture(canvas);
 		tex.colorSpace = T.SRGBColorSpace;
 		tex.anisotropy = 4;
@@ -101,7 +86,48 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 				envMapIntensity: 0.022,
 			}),
 		);
+		// Break up the environment reflection with a tiled asphalt roughness mask.
+		ground.material.onBeforeCompile = (shader) => {
+			shader.uniforms.wetness = wetness;
+			shader.fragmentShader =
+				"uniform float wetness;\n" +
+				shader.fragmentShader.replace(
+					"#include <roughnessmap_fragment>",
+					`#include <roughnessmap_fragment>
+ vec2 roadUV=vMapUv*400.;
+ float ripples=sin(roadUV.y*73.+sin(roadUV.x*31.))*0.07+sin(roadUV.x*7.+roadUV.y*15.)*0.04;
+ float pool=smoothstep(-0.45,0.55,sin(roadUV.x*0.82)+sin(roadUV.y*0.56)+ripples*4.);
+ roughnessFactor=mix(0.78,0.19+ripples,wetness*(0.63+pool*0.37));
+ `,
+				);
+		};
+		tile.userData.surface = ground.material;
 		tile.add(ground);
+		const vertices: number[] = [],
+			uv: number[] = [];
+		function decal(
+			u: number,
+			v: number,
+			a: number,
+			w: number,
+			l: number,
+			type: number,
+		) {
+			for (const [r, t] of [
+				[0, 0],
+				[0, 1],
+				[1, 0],
+				[1, 0],
+				[0, 1],
+				[1, 1],
+			]) {
+				const U = u + (r - 0.5) * w * Math.cos(a) - (t - 0.5) * l * Math.sin(a),
+					V = v + (r - 0.5) * w * Math.sin(a) + (t - 0.5) * l * Math.cos(a);
+				vertices.push(U - x, height(U, V) + 0.028, V - z);
+				uv.push((type + r * (type === 2 ? 2 : 1)) / 4, 1 - t);
+			}
+		}
+
 		const batches = new Map<T.Material, T.Matrix4[]>();
 		function block(
 			m: T.Material,
@@ -126,17 +152,79 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 				const gap = nearest(u, v).clearance;
 				if (gap < 32 || (d === 3 && u < -1300)) continue;
 				const h = 12 + random() ** 2 * [44, 90, 25, 65, 185, 52][d];
-				if (d === 0) {
-					block(steel, u, v, 13, 3, 32, 3);
-					block(light, u, v, 26, 19, 0.8, 1);
+				if (gap < 65 && random() < 0.18) {
+					c.fillStyle = "#252939";
+					c.fillRect(u - 20, v - 20, 40, 40);
+					for (let m = -16; m <= 16; m += 4) {
+						c.fillStyle = "#7c8491";
+						c.fillRect(u + m, v - 18, 0.32, 11);
+						if (random() < 0.58) {
+							block(art.stone, u + m + 2, v - 12, 0.54, 2, 1, 4.4);
+							block(steel, u + m + 2, v - 12, 1.22, 1.7, 0.6, 2.3);
+						}
+					}
 					continue;
 				}
-				block(towers[d % 3], u, v, h / 2, 35, h, 35);
-				block(steel, u, v, 1, 37, 11, 37);
-				block(light, u, v, 5, 37.2, 0.44, 37.2);
-				block(light, u + 17.5, v + 17.5, h / 2, 0.6, h, 0.6);
-				if (h > 28 && random() < 0.38) {
-					block(signs[d], u, v, 13, 35.5, 8, 35.5);
+				const width = [28, 30, 38, 31, 34, 36][d],
+					H = d === 0 ? h * 0.54 + 7 : h;
+				block(towers[d % 3], u, v, H / 2, width, H, width);
+				block(steel, u, v, 1, width + 2, 11, width + 2);
+				block(art.fronts[d], u, v, 2.75, width + 2.2, 4.8, width + 2.2);
+				block(light, u, v, 5.3, width + 3, 0.24, width + 3);
+				block(art.stone, u, v, H, width + 1, 1, width + 1);
+				for (let n = 0; n < 3; n++)
+					block(
+						n === 0 ? steel : art.stone,
+						u + n * 5 - 6,
+						v - 4,
+						H + 1.4,
+						4,
+						3,
+						6,
+					);
+				if (d === 3 || d === 0) {
+					for (let y = 8; y < H - 1; y += 5) {
+						block(art.trim, u, v, y, width + 2, 0.5, width + 2);
+						block(steel, u, v, y + 0.75, width + 1.95, 0.88, width + 1.95);
+					}
+				} else if (d === 1 || d === 4) {
+					for (const s of [-1, 1]) {
+						block(art.trim, u + (s * width) / 2, v, H / 2, 1.2, H, 1.3);
+						block(
+							light,
+							u + (s * width) / 2,
+							v + width / 2,
+							H / 2,
+							0.55,
+							H,
+							0.55,
+						);
+					}
+					if (H > 45) {
+						block(
+							towers[(d + 1) % 3],
+							u,
+							v,
+							H + 7,
+							width * 0.63,
+							16,
+							width * 0.63,
+						);
+						block(light, u, v, H + 15, width * 0.64, 0.8, width * 0.64);
+					}
+				} else if (d === 5) {
+					for (let y = 7; y < H; y += 10) {
+						block(steel, u, v, y, width + 2, 3, width + 2);
+						block(light, u, v, y + 1, width + 2.2, 0.29, width + 2.2);
+					}
+				}
+				if (H > 20 && random() < 0.39) {
+					block(signs[d], u, v, 12, width + 1.8, 7.5, width + 1.8);
+					block(light, u, v, 16, width + 2, 0.24, width + 2);
+				}
+				if (gap < 90) {
+					block(art.stone, u + width / 2 + 2, v, 1, 2, 2.2, 4);
+					block(art.warm, u + width / 2 + 3.1, v, 1.2, 0.1, 0.18, 2.4);
 				}
 				if (d === 2) {
 					block(steel, u, v, h, 5, 48, 5);
@@ -157,6 +245,20 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 						if (nearest(U, V).clearance > 1.5)
 							block(light, U, V, 0.7, 0.3, 0.25, 6.3, a);
 					}
+				if (k % 9 === 3)
+					decal(u + Math.cos(a) * 2, v + Math.sin(a) * 2, a, 1.12, 1.12, 0);
+				if (k % 4 === 1)
+					decal(u - Math.cos(a) * 3, v - Math.sin(a) * 3, a, 5.8, 2.3, 2);
+				if (k % 6 === 1)
+					for (const sign of [-1, 1])
+						decal(
+							u + Math.cos(a) * (e.width - 0.55) * sign,
+							v + Math.sin(a) * (e.width - 0.55) * sign,
+							a,
+							0.52,
+							1.28,
+							1,
+						);
 				if (k % 5) return;
 				for (const side of [-1, 1]) {
 					const U = u + side * Math.cos(a) * (e.width + 3),
@@ -164,9 +266,43 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 					if (nearest(U, V).clearance < 2) continue;
 					block(steel, U, V, 4, 0.35, 9, 0.35);
 					block(light, U, V, 6, 0.42, 4, 0.42);
-					if (d === 1 || d === 3) block(light, U, V, 10, 2, 21, 1, a);
+					const C = Math.cos(a) * side,
+						S = Math.sin(a) * side;
+					block(art.trim, U - C * 1.4, V - S * 1.4, 8.32, 3.3, 0.18, 0.33, a);
+					block(art.warm, U - C * 2.5, V - S * 2.5, 8.15, 1.4, 0.17, 0.56, a);
+					if (k % 15 === 0) {
+						block(art.stone, U + C, V + S, 0.83, 0.86, 1.72, 1.35, a);
+						block(light, U + C * 0.53, V + S * 0.53, 1.1, 0.1, 0.12, 0.9, a);
+					} else {
+						const bx = U + Math.sin(a) * 3,
+							bz = V - Math.cos(a) * 3;
+						if (nearest(bx, bz).clearance > 1.4) {
+							block(art.trim, bx, bz, 0.54, 0.9, 0.2, 3, a);
+							block(
+								steel,
+								bx + C * 0.35,
+								bz + S * 0.35,
+								0.87,
+								0.15,
+								0.85,
+								3,
+								a,
+							);
+							block(steel, bx, bz, 0.23, 0.45, 0.46, 2, a);
+						}
+					}
+					if (d === 2 || d === 5) {
+						block(art.stone, U, V, 10, 0.24, 5, 0.24);
+						block(steel, U, V, 12, 3, 0.22, 0.2, a);
+					}
 				}
 			});
+		if (vertices.length) {
+			const geo = new T.BufferGeometry();
+			geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+			geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+			tile.add(new T.Mesh(geo, art.wear));
+		}
 		for (const [material, list] of batches) {
 			const mesh = new T.InstancedMesh(cube, material, list.length);
 			list.forEach((m, k) => {
@@ -176,7 +312,12 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 		}
 		return tile;
 	}
-	return (x: number, z: number, quality: number) => {
+	return (x: number, z: number, quality: number, rain = false, now = 0) => {
+		art.animate(now);
+		wetness.value += (Number(rain) - wetness.value) * 0.035;
+		for (const t of active.values())
+			t.userData.surface.envMapIntensity = 0.026 + 0.53 * wetness.value;
+
 		const pending: { u: number; v: number; id: number; distance: number }[] =
 			[];
 		const i = Math.floor(x / 400),
@@ -211,6 +352,7 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 					if (obj instanceof T.InstancedMesh) obj.dispose();
 					else if (obj instanceof T.Mesh) {
 						obj.geometry.dispose();
+						if (obj.material === art.wear) continue;
 						obj.material.map?.dispose();
 						obj.material.dispose();
 					}

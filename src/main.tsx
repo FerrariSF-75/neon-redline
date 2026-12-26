@@ -1,3 +1,13 @@
+import {
+	daily,
+	leaderboard,
+	makeGhost,
+	recordDaily,
+	startDaily,
+	finishDaily,
+	clockTime,
+} from "./daily";
+import { dailyCourse } from "./dailyCourse";
 import { nextRoute, loops } from "./pursuit";
 import { CareerHub } from "./CareerHub";
 import { prepare, settle, repairCost, stages, type Stage } from "./career";
@@ -56,6 +66,19 @@ sun.position.set(90, 140, -80);
 scene.add(sun);
 const track = course(city);
 const flow = traffic(city);
+const ghost = makeGhost(city);
+function board(page = 0) {
+	race = null;
+	training = false;
+	go("Daily trial");
+	leaderboard(page).then(() => {
+		if (useUI.getState().page === "Daily trial") go("Daily trial");
+	});
+}
+function restart() {
+	start(training ? -2 : race?.daily ? -3 : race?.id);
+}
+
 const shared = new T.Group();
 scene.add(shared);
 const trail = trails(shared);
@@ -132,6 +155,19 @@ function cue(frequency: number, duration = 0.21) {
 }
 function finish() {
 	if (!race) return;
+	if (race.daily) {
+		const current = race;
+		result = race.won ? "Submitting time…" : "Time expired";
+		go("result");
+		if (race.won)
+			finishDaily(p, race).then(() => {
+				if (current === race && useUI.getState().page === "result") {
+					result = daily.status;
+					go("result");
+				}
+			});
+		return;
+	}
 	save.integrity = p.hp;
 	const report = campaign && mission ? settle(save, mission, race) : "";
 	cue(race.won ? 880 : 180, 0.6);
@@ -178,6 +214,10 @@ function reset() {
 	fov = 60;
 }
 function start(id = -1) {
+	if (id === -3 && (!daily.board || Date.now() >= daily.board.expires)) {
+		board();
+		return;
+	}
 	training = id === -2;
 	if (training) lab ??= practice(scene);
 	if (!engine) {
@@ -197,21 +237,23 @@ function start(id = -1) {
 	}
 	const story = campaign && mission && id >= 0 ? mission : undefined;
 	race =
-		id < 0
-			? null
-			: begin(
-					id,
-					story ? (story.chapter < 3 ? 0.8 : 1) : save.difficulty,
-					story
-						? Math.min(5, (id === 17 ? 2 : 1) + Math.floor(save.wanted / 2))
-						: heat,
-					hard,
-					Math.random,
-					id >= 16 && !story && shuffle ? nextRoute() : undefined,
-				);
+		id === -3
+			? startDaily()
+			: id < 0
+				? null
+				: begin(
+						id,
+						story ? (story.chapter < 3 ? 0.8 : 1) : save.difficulty,
+						story
+							? Math.min(5, (id === 17 ? 2 : 1) + Math.floor(save.wanted / 2))
+							: heat,
+						hard,
+						Math.random,
+						id >= 16 && !story && shuffle ? nextRoute() : undefined,
+					);
 	if (race && story) prepare(race, story, save);
 	p = spawn();
-	p.hp = save.integrity;
+	p.hp = race?.daily ? 100 : save.integrity;
 	fromHome = false;
 	reset();
 	go("drive");
@@ -285,7 +327,10 @@ window.onkeydown = (e) => {
 		go("map");
 	}
 	if (e.code === "KeyP") go("photo");
-	if (e.code === "KeyR") reset();
+	if (e.code === "KeyR") {
+		if (race?.daily) restart();
+		else reset();
+	}
 	if (e.code === "KeyC") view = (view + 1) % 3;
 };
 window.onkeyup = (e) => {
@@ -321,7 +366,12 @@ function frame(now: number) {
 		h = innerHeight;
 	camera.setViewOffset(w, h, menu && w > 700 ? -w * 0.14 : 0, 0, w, h);
 
-	const id = page === "garage" || (training && !menu) ? selected : save.car;
+	const id =
+		race?.daily && !menu
+			? 0
+			: page === "garage" || (training && !menu)
+				? selected
+				: save.car;
 	const active = choose(id);
 	const { g, wheels } = active;
 	active.paint.color.set(colors[save.paint[id]]);
@@ -385,24 +435,24 @@ function frame(now: number) {
 					drive(
 						p,
 						input,
-						id * 1.05 + save.engine[id] * 2,
+						race?.daily ? 0 : id * 1.05 + save.engine[id] * 2,
 						[1, 1.13, 0.86, 0.95, 1.06, 0.94][id],
 						training ? boundary : nearest,
 						id,
-						training ? 0 : save.difficulty,
-						!training && rain,
+						training ? 0 : race?.daily ? 1 : save.difficulty,
+						!training && !race?.daily && rain,
 						!!save.assist,
 						!!race?.hunt,
 						save.driftMode,
-						training ? preview : save.handling[id],
+						race?.daily ? 0 : training ? preview : save.handling[id],
 					);
-				if (!training) flow.tick(p, race, save.difficulty);
+				if (!training && !race?.daily) flow.tick(p, race, save.difficulty);
 				if (p.phase === "Sustained" && prev.phase !== "Sustained")
 					cue(620, 0.16);
 				trail.tick(p, step, training);
 				if (p.hit && !prev.hit) cue(95, 0.28);
 				if (training) lab?.tick(p, step);
-				else {
+				else if (!race?.daily) {
 					save.meters[id] += Math.abs(p.v) * step;
 					save.integrity = p.hp;
 					save.chain = Math.max(save.chain, p.best);
@@ -412,6 +462,7 @@ function frame(now: number) {
 						oldTokens = race.tokens,
 						previousGate = race.next;
 					update(race, p, step);
+					if (race.daily) recordDaily(p, race);
 					if (race.fieldHits > oldHits) {
 						cue(126, 0.54);
 						cue(64, 0.46);
@@ -430,7 +481,7 @@ function frame(now: number) {
 		}
 		const pose = interpolate(prev, p, acc / step);
 		const { x, z, a, v } = pose;
-		if (!training) stream(x, z, save.quality);
+		if (!training) stream(x, z, save.quality, rain, save.reduced ? 0 : now);
 		fx(pose, race, now, !training && rain, !!save.reduced, active.body);
 		telemetry(pose, training);
 		const y = training ? 0 : height(x, z),
@@ -487,15 +538,22 @@ function frame(now: number) {
 		}
 
 		if (!training) garage = region * 5 + 4;
-		if (page === "drive" && !training && !save.visited[region]) {
+		if (
+			page === "drive" &&
+			!training &&
+			!race?.daily &&
+			!save.visited[region]
+		) {
 			save.visited[region] = 1;
 			save.credits += 300;
 			save.earned += 300;
 			persist();
 		}
-		rain = campaign
-			? !!mission?.night && mission.chapter >= 3
-			: Math.sin(now / 32000) < -0.42;
+		rain = race?.daily
+			? false
+			: campaign
+				? !!mission?.night && mission.chapter >= 3
+				: Math.sin(now / 32000) < -0.42;
 		const fog = scene.fog as T.FogExp2;
 		fog.density = rain ? 0.006 : 0.004;
 		fog.color.set(
@@ -505,13 +563,16 @@ function frame(now: number) {
 						region
 					],
 		);
-		if (campaign && mission) fog.color.lerp(daylight, mission.night ? 0 : 0.92);
+		if (race?.daily) fog.color.lerp(daylight, 0.16);
+		else if (campaign && mission)
+			fog.color.lerp(daylight, mission.night ? 0 : 0.92);
 		else if (!race?.hunt && region !== 5)
 			fog.color.lerp(daylight, 0.46 * Math.max(0, -Math.cos(now / 70000)));
 		scene.background = fog.color;
 		if (!training) {
 			track(race, pose, now);
 			flow.render(pose, race);
+			ghost(race);
 		}
 		const perf = document.getElementById("perf");
 		if (perf && now - stamp > 600) {
@@ -729,6 +790,7 @@ function App() {
 				</div>
 			</>
 		);
+	const scores = daily.board;
 	const owned = save.owned.includes(selected),
 		price = selected * 1200,
 		rep = selected * 50,
@@ -736,7 +798,7 @@ function App() {
 	return (
 		<main
 			className={
-				page === "career" || page === "phone"
+				page === "career" || page === "phone" || page === "Daily trial"
 					? "story"
 					: page === "MANHUNT"
 						? "security"
@@ -771,6 +833,7 @@ function App() {
 							<em>REDLINE</em>
 						</h1>
 						{button("Career · Road to Redline", () => changeMode(true))}
+						{button("Daily trial", () => board())}
 						{button("Free roam", () => start())}
 						{button("MANHUNT", () => {
 							shuffle = true;
@@ -792,6 +855,61 @@ function App() {
 					</>
 				) : (
 					<h2>{page === "result" ? race?.outcome : page}</h2>
+				)}
+				{page === "Daily trial" && (
+					<div className="careerHub">
+						<small>Global leaderboard · 00:00 UTC reset</small>
+						<p>{daily.status}</p>
+						{scores && (
+							<>
+								<h3>
+									{dailyCourse(scores.index).name} · #{scores.index + 1}
+								</h3>
+								<p>
+									Stock S2 · Dry · No traffic
+									<br />
+									Your best　{scores.pb ? clockTime(scores.pb) : "—"}
+								</p>
+								{button("Start timed run", () => start(-3), !!daily.status)}
+								{button(
+									"Leader ghost · " + (daily.ghost ? "On" : "Off"),
+									() => {
+										daily.ghost = !daily.ghost;
+										redraw();
+									},
+								)}
+								<p>
+									Finishes post your time and anonymous driver ID. The fastest
+									replay is shared.
+								</p>
+								<div className="scores">
+									{!scores.rows.length && <p>First place is open</p>}
+									{scores.rows.map((row, j) => (
+										<p
+											key={row.racer}
+											style={{
+												color: row.racer === scores.me ? "#00e5ff" : "white",
+											}}
+										>
+											{scores.page * 50 + j + 1}　
+											{row.racer === scores.me ? "YOU" : row.racer}
+											<b style={{ float: "right" }}>{clockTime(row.ms)}</b>
+										</p>
+									))}
+								</div>
+								<div className="hubActions">
+									{scores.page > 0 &&
+										button("Previous", () => board(scores.page - 1))}
+									{scores.more &&
+										button("More times", () => board(scores.page + 1))}
+								</div>
+							</>
+						)}
+						<div className="hubActions">
+							{button("Refresh", () => board())}
+							{back}
+						</div>
+					</div>
 				)}
 				{page === "MANHUNT" && (
 					<>
@@ -846,7 +964,7 @@ function App() {
 				{page === "pause" && (
 					<>
 						{button("Resume", () => go("drive"))}
-						{button("Restart", () => start(training ? -2 : race?.id))}
+						{button("Restart", restart)}
 						{button(
 							race?.hunt
 								? "Abandon"
@@ -860,7 +978,8 @@ function App() {
 				{page === "result" && (
 					<>
 						<p>
-							{race?.name}　 {Math.max(0, race?.time || 0).toFixed(2)} s
+							{race?.name}　{" "}
+							{Math.max(0, race?.time || 0).toFixed(race?.daily ? 3 : 2)} s
 						</p>
 						<p>
 							{race?.hunt
@@ -871,9 +990,12 @@ function App() {
 							　{result}
 						</p>
 						{campaign && button("Return to career", hub)}
-						{(!campaign || !race?.won) &&
-							button("Restart", () => start(race?.id))}
-						{campaign ? button("Garage", garageMenu) : back}
+						{(!campaign || !race?.won) && button("Restart", restart)}
+						{race?.daily
+							? button("Leaderboard", () => board())
+							: campaign
+								? button("Garage", garageMenu)
+								: back}
 					</>
 				)}
 				{page === "garage" && (

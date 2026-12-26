@@ -336,7 +336,7 @@ export function traffic(city: T.Group) {
 	function render(_p: Driver, r: Race | null) {
 		for (const m of parts) m.count = 0;
 
-		if (!r?.hunt)
+		if (!r?.hunt && !r?.daily)
 			for (const b of cars
 				.filter(
 					(b) =>

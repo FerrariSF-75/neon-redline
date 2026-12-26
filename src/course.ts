@@ -226,7 +226,9 @@ export function course(city: T.Group) {
 							? "↖"
 							: "↑";
 			const timer =
-				(r.limit ? Math.max(0, r.limit - r.time) : r.time).toFixed(1) + "s";
+				(r.limit && !r.daily ? Math.max(0, r.limit - r.time) : r.time).toFixed(
+					r.daily ? 2 : 1,
+				) + "s";
 			const goal = r.hunt
 				? zone.hazard
 					? "Avoid red field"

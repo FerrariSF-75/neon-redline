@@ -11,3 +11,6 @@ Only after domain approval, add the domain in Pages, review DNS conflicts, verif
 Budget estimate $0 monthly within free allowances, excluding optional domain registration and renewal. No paid services enabled.
 
 [Cloudflare build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/) · [Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/)
+
+## Preview daily trial
+The isolated MANHUNT Pages project uses a D1 binding named SCORES. The build emits _worker.js with checkpoint coordinates and _routes.json covering /api/daily only. The Worker creates its score table when first requested. An upsert retains the fastest replay per anonymous racer and UTC day. Submissions remove rows older than the previous day. Preserve this binding when redeploying. Main is separate.

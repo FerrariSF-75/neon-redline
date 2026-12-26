@@ -38,3 +38,7 @@
 - Draw remaining gates together with pooled meshes, colored map markers and a fitted course overview.
 - Detect car contact with red barriers at simulation frequency. Add speed, charge, health and capture penalties with a warning and impact cue.
 - Add 100 route layouts and recent-route exclusion. Keep both original courses available.
+
+## City detail and daily challenge
+- Added six district landmarks, balconies, rooftop installations, animated displays, shop fronts, parking areas, street furniture, road wear and rain-dependent reflections.
+- Added a daily stock-car trial, anonymous global standings, personal bests, and the fastest replay as an optional non-contact ghost.
