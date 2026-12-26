@@ -45,3 +45,15 @@ Accelerate with W past 40 km/h. Tap Space while holding A or D, then keep thrott
 In events, follow cyan road arrows to the next gate. The map traces the remaining road. RETURN TO GATE points back to a missed checkpoint. R resets at the previous gate.
 
 Run npm test and npm run build. With npm run preview on port 4173 and Chrome installed, run node smoke.mjs and node drift-smoke.mjs.
+
+## Road to Redline
+
+Choose Career · Road to Redline for the six-chapter single-player campaign. The Kairo S2 starts at 82 HP with 350 CR. Open the phone to accept the current invitation or rematch a defeated racer. Start with a 300-point drift run and finish Switchback before the timer expires. Powerline accepts a podium. Later races require first place.
+
+Winning a district finale awards its car. Choose it from the career garage. The final championship awards ice paint. Engine upgrades cost 600 CR. Repair costs 6 CR per missing HP, rounded up. An emergency tow restores 45 HP if you cannot afford repairs below that level.
+
+Day events reduce police heat. Night races raise heat and award 400 extra credits for a win. Heat influences the next pursuit. An escape lowers heat. Pursuits and race pressure are independent of reputation.
+
+Progress is local to this browser. Career has its own Export and Import actions and storage slot, separate from arcade settings and garage data. Rematches upgrade each rival through four tuning levels and leave the chapter position unchanged.
+
+The Drift lab has two independent 45 m scoring challenges. Completed rings turn green and stay cleared for the session. R starts a fresh run.

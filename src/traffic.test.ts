@@ -112,11 +112,16 @@ test("opponents encounter traffic outside the player render radius", () => {
 		p = spawn(3500, 3500);
 	r.time = 0;
 	let slowed = false;
+	const finish = [0, 0, 0];
 	for (let i = 0; i < 120 * 155; i++) {
 		flow.tick(p, r, 1);
 		update(r, p, step);
 		slowed ||= r.bots.some((b) => b.speedLimit < b.pace);
+		r.bots.forEach((b, i) => {
+			if (!finish[i] && b.s === r.path.length - 1) finish[i] = r.time;
+		});
 	}
+	expect(Math.max(...finish)).toBeLessThan(75);
 	expect(slowed).toBe(true);
 	expect(r.bots.every((b) => b.s === r.path.length - 1)).toBe(true);
 	expect(r.bots.some((b) => b.body.hp < 100)).toBe(true);

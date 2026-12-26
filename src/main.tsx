@@ -1,3 +1,6 @@
+import { CareerHub } from "./CareerHub";
+import { prepare, settle, repairCost, stages, type Stage } from "./career";
+import { campaign, switchProfile } from "./save";
 import { traffic } from "./traffic";
 import { trails } from "./trails";
 import { practice, boundary, telemetry, tires } from "./practice";
@@ -47,6 +50,9 @@ let prev = spawn(),
 	heading = 0,
 	fov = 60;
 const daylight = new T.Color("#96accc");
+const sun = new T.DirectionalLight(0xffeed7, 2.1);
+sun.position.set(90, 140, -80);
+scene.add(sun);
 const track = course(city);
 const flow = traffic(city);
 const shared = new T.Group();
@@ -65,6 +71,31 @@ function garageMenu() {
 
 window.addEventListener("pagehide", persist);
 
+let mission: Stage | undefined;
+function hub() {
+	race = null;
+	mission = undefined;
+	training = false;
+	persist();
+	go("career");
+}
+function changeMode(active: boolean) {
+	switchProfile(active);
+	selected = save.car;
+	heat = 1;
+	hard = false;
+	garage = active ? 4 : 24;
+	if (active) hub();
+	else {
+		mission = undefined;
+		race = null;
+		go("home");
+	}
+}
+function launch(stage: Stage) {
+	mission = stage;
+	start(stage.id);
+}
 let race: Race | null = null,
 	result = "",
 	selected = save.car,
@@ -100,15 +131,25 @@ function cue(frequency: number, duration = 0.21) {
 function finish() {
 	if (!race) return;
 	save.integrity = p.hp;
+	const report = campaign && mission ? settle(save, mission, race) : "";
 	cue(race.won ? 880 : 180, 0.6);
-	result = reward(race);
+	const bonus = campaign && mission?.night && race.won ? 400 : 0;
+	if (bonus) {
+		save.credits += bonus;
+		save.earned += bonus;
+	}
+	result =
+		reward(race) +
+		(bonus ? " · Night +400 CR" : "") +
+		(report ? " · " + report : "");
 	go("result");
 }
 function abandon() {
 	if (race?.hunt && !race.done) {
 		end(race, "Abandoned");
 		finish();
-	} else go("home");
+	} else if (campaign) hub();
+	else go("home");
 }
 
 function reset() {
@@ -148,12 +189,23 @@ function start(id = -1) {
 		engine.start();
 	}
 	heat = Math.min(heat, save.heat + 1);
-	if (id >= 16 && save.integrity < 1) {
-		selected = save.car;
-		go("garage");
+	if ((id >= 16 || (campaign && id >= 0)) && save.integrity < 1) {
+		garageMenu();
 		return;
 	}
-	race = id < 0 ? null : begin(id, save.difficulty, heat, hard);
+	const story = campaign && mission && id >= 0 ? mission : undefined;
+	race =
+		id < 0
+			? null
+			: begin(
+					id,
+					story ? (story.chapter < 3 ? 0.8 : 1) : save.difficulty,
+					story
+						? Math.min(5, (id === 17 ? 2 : 1) + Math.floor(save.wanted / 2))
+						: heat,
+					hard,
+				);
+	if (race && story) prepare(race, story, save);
 	p = spawn();
 	p.hp = save.integrity;
 	fromHome = false;
@@ -184,7 +236,16 @@ window.onkeydown = (e) => {
 		go("garage");
 		return;
 	}
-	if (e.code === "Escape")
+	if (
+		e.code === "Escape" &&
+		campaign &&
+		!["drive", "pause", "map", "photo"].includes(page)
+	) {
+		if (page === "career") changeMode(false);
+		else hub();
+		return;
+	}
+	if (e.code === "Escape" && page !== "map" && page !== "photo")
 		go(page === "drive" ? "pause" : page === "pause" ? "drive" : "home");
 	if (page === "map") {
 		if (e.code !== "KeyM" && e.code !== "Escape") return;
@@ -233,6 +294,7 @@ function frame(now: number) {
 	last = now;
 	const { page } = useUI.getState(),
 		menu = !["drive", "pause", "photo", "map", "result"].includes(page);
+	sun.visible = !!(campaign && mission && !mission.night && !menu && !training);
 	bay.visible = menu;
 	city.visible = !menu && !training;
 	shared.visible = !menu;
@@ -334,6 +396,8 @@ function frame(now: number) {
 					if (race.tokens > oldTokens) cue(1020);
 					else if (previousGate !== race.next && race.hunt) cue(160);
 
+					if (campaign && !race.hunt && !race.done && p.hp <= 0)
+						end(race, "Disabled");
 					if (race.done) {
 						finish();
 						break;
@@ -406,7 +470,9 @@ function frame(now: number) {
 			save.earned += 300;
 			persist();
 		}
-		rain = Math.sin(now / 32000) < -0.42;
+		rain = campaign
+			? !!mission?.night && mission.chapter >= 3
+			: Math.sin(now / 32000) < -0.42;
 		const fog = scene.fog as T.FogExp2;
 		fog.density = rain ? 0.006 : 0.004;
 		fog.color.set(
@@ -416,7 +482,8 @@ function frame(now: number) {
 						region
 					],
 		);
-		if (!race?.hunt && region !== 5)
+		if (campaign && mission) fog.color.lerp(daylight, mission.night ? 0 : 0.92);
+		else if (!race?.hunt && region !== 5)
 			fog.color.lerp(daylight, 0.46 * Math.max(0, -Math.cos(now / 70000)));
 		scene.background = fog.color;
 		if (!training) {
@@ -488,8 +555,9 @@ function App() {
 			{name}
 		</button>
 	);
-	const paintCount = save.heat >= 5 ? 8 : save.wins > 0 ? 7 : 6;
-	const back = button("Back", () => go("home"));
+	const paintCount =
+		save.stage === stages.length || save.heat >= 5 ? 8 : save.wins > 0 ? 7 : 6;
+	const back = button("Back", () => (campaign ? hub() : go("home")));
 	const difficulty = button(
 		"Difficulty · " + modes[multipliers.indexOf(save.difficulty)],
 		() => {
@@ -623,31 +691,41 @@ function App() {
 	return (
 		<main
 			className={
-				page === "MANHUNT" ? "security" : page === "garage" ? "workshop" : ""
+				page === "career" || page === "phone"
+					? "story"
+					: page === "MANHUNT"
+						? "security"
+						: page === "garage"
+							? "workshop"
+							: ""
 			}
 		>
 			<header>
-				<b>{"///"}</b>　 VANTA CITY　 <span> /　 NIGHT SESSION</span>
+				<b>{"///"}</b>　 VANTA CITY　{" "}
+				<span> /　 {campaign ? "CAREER" : "NIGHT SESSION"}</span>
 			</header>
 			<div id="wallet">
 				LV {1 + Math.floor(save.rep / 100)}　　 {save.rep} REP　　{" "}
 				<b>{save.credits} CR</b>
 			</div>
-			<section>
-				{page === "home" ? (
+			<section key={page}>
+				{page === "career" || page === "phone" ? (
+					<CareerHub
+						phone={page === "phone"}
+						launch={launch}
+						open={go}
+						garage={garageMenu}
+						leave={() => changeMode(false)}
+						refresh={redraw}
+					/>
+				) : page === "home" ? (
 					<>
 						<h1>
 							NEON
 							<br />
 							<em>REDLINE</em>
 						</h1>
-						{button("Continue career", () =>
-							start(
-								events.findIndex(
-									(e, i) => !save.best[i] && e.kind !== "Manhunt",
-								),
-							),
-						)}
+						{button("Career · Road to Redline", () => changeMode(true))}
 						{button("Free roam", () => start())}
 						{button("MANHUNT", () => go("MANHUNT"))}
 						{button("Quick race", () => start(0))}
@@ -713,7 +791,14 @@ function App() {
 					<>
 						{button("Resume", () => go("drive"))}
 						{button("Restart", () => start(training ? -2 : race?.id))}
-						{button(race?.hunt ? "Abandon" : "Main menu", abandon)}
+						{button(
+							race?.hunt
+								? "Abandon"
+								: campaign
+									? "Return to career"
+									: "Main menu",
+							abandon,
+						)}
 					</>
 				)}
 				{page === "result" && (
@@ -729,8 +814,10 @@ function App() {
 								: ""}
 							　{result}
 						</p>
-						{button("Restart", () => start(training ? -2 : race?.id))}
-						{back}
+						{campaign && button("Return to career", hub)}
+						{(!campaign || !race?.won) &&
+							button("Restart", () => start(race?.id))}
+						{campaign ? button("Garage", garageMenu) : back}
 					</>
 				)}
 				{page === "garage" && (
@@ -769,9 +856,11 @@ function App() {
 								? selected === save.car
 									? "Selected"
 									: "Select"
-								: save.rep < rep
-									? "Requires " + rep + " REP"
-									: "Buy & select",
+								: campaign
+									? "Win chapter " + selected
+									: save.rep < rep
+										? "Requires " + rep + " REP"
+										: "Buy & select",
 							() => {
 								if (!owned) {
 									save.credits -= price;
@@ -782,7 +871,7 @@ function App() {
 							},
 							owned
 								? selected === save.car
-								: save.rep < rep || save.credits < price,
+								: campaign || save.rep < rep || save.credits < price,
 						)}
 						{button(
 							"Paint　 /　 " + (save.paint[selected] + 1),
@@ -802,13 +891,25 @@ function App() {
 							!owned || level >= 3 || save.credits < 600,
 						)}
 						{button(
-							"Repair · " + Math.floor(save.integrity) + "%",
+							campaign
+								? save.credits < repairCost(save) && save.integrity < 45
+									? "Tow to 45 HP · Free"
+									: "Repair · " + repairCost(save) + " CR"
+								: "Repair · " + Math.floor(save.integrity) + "%",
 							() => {
-								save.integrity = 100;
-								p.hp = 100;
+								if (campaign && save.credits < repairCost(save))
+									save.integrity = 45;
+								else {
+									if (campaign) save.credits -= repairCost(save);
+									save.integrity = 100;
+								}
+								p.hp = save.integrity;
 								redraw();
 							},
-							save.integrity >= 100,
+							save.integrity >= 100 ||
+								(campaign &&
+									save.integrity >= 45 &&
+									save.credits < repairCost(save)),
 						)}
 						<p>Drag to rotate</p>
 						{back}
@@ -843,7 +944,7 @@ function App() {
 						})}
 						{button("Export save", backup)}
 						{button("Import save", () => restore(redraw))}
-						{button("Reset career", () => erase(redraw))}
+						{button("Reset arcade save", () => erase(redraw))}
 						{back}
 					</>
 				)}
@@ -888,7 +989,8 @@ function App() {
 				{cars[page === "garage" ? selected : save.car]}
 			</article>
 			<footer>
-				NEON DISTRICT　 <b>●</b>　 GARAGE 01
+				{campaign ? "ROAD TO REDLINE" : "NEON DISTRICT"}　 <b>●</b>　{" "}
+				{campaign ? "LOCAL SAVE" : "GARAGE 01"}
 			</footer>
 		</main>
 	);

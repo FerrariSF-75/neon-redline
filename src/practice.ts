@@ -47,18 +47,7 @@ export function practice(scene: T.Scene) {
 		c.stroke(track);
 	}
 	c.setLineDash([]);
-	for (const [x, z, r] of zones) {
-		for (const radius of [r - 11, r + 11]) {
-			c.beginPath();
-			c.arc(x, z, radius, 0, Math.PI * 2);
-			c.lineWidth = 0.5;
-			c.strokeStyle = "#ff387d";
-			c.stroke();
-		}
-		c.fillStyle = "#ff387d";
-		c.font = "italic bold 7px sans-serif";
-		c.fillText("SLIDE  //  +500", x - 23, z);
-	}
+	c.font = "italic bold 7px sans-serif";
 	const map = new T.CanvasTexture(canvas);
 	map.colorSpace = T.SRGBColorSpace;
 	map.anisotropy = 8;
@@ -84,27 +73,38 @@ export function practice(scene: T.Scene) {
 			box(group, light, i, h, s * 230, 33, 0.6, 20);
 		}
 	}
-	let zone = -1,
-		distance = 0;
+	const rings = ringChallenge();
+	function repaint() {
+		for (const [i, [x, z, r]] of zones.entries()) {
+			const cleared = rings.done.has(i);
+			c.strokeStyle = cleared ? "#56ffbd" : "#ff387d";
+			for (const radius of [r - 11, r + 11]) {
+				c.beginPath();
+				c.arc(x, z, radius, 0, Math.PI * 2);
+				c.lineWidth = 0.85;
+				c.stroke();
+			}
+			c.fillStyle = "#252837";
+			c.fillRect(x - 37, z - 9, 74, 13);
+			c.fillStyle = c.strokeStyle;
+			c.textAlign = "center";
+			c.fillText(
+				(i ? "B" : "A") + (cleared ? "  //  CLEAR" : "  //  +500"),
+				x,
+				z,
+			);
+		}
+		map.needsUpdate = true;
+	}
+	repaint();
 	return {
 		group,
 		reset() {
-			zone = -1;
-			distance = 0;
+			rings.reset();
+			repaint();
 		},
 		tick(p: Driver, dt: number) {
-			const i = zones.findIndex(
-				([x, z, r]) => Math.abs(Math.hypot(p.x - x, p.z - z) - r) < 11,
-			);
-			if (zone !== i || !p.scoring) distance = 0;
-			zone = i;
-			if (i >= 0 && p.scoring) {
-				distance += dt * p.v;
-				if (distance >= 45) {
-					zoneBonus(p, 500);
-					distance = 0;
-				}
-			}
+			if (rings.tick(p, dt)) repaint();
 		},
 		draw(p: Driver, mode: number, setup: number) {
 			const label = document.querySelector("aside");
@@ -115,11 +115,7 @@ export function practice(scene: T.Scene) {
 			if (hint)
 				hint.textContent = "Space + steer · Slide　 R · Restart　 Esc · Garage";
 			const info = document.getElementById("info");
-			if (info)
-				info.textContent =
-					zone >= 0
-						? "Ring　" + Math.floor(distance) + " / 45 m"
-						: "Slide 45 m inside a pink ring";
+			if (info) info.textContent = rings.label();
 			const ctx = document
 				.querySelector<HTMLCanvasElement>("#map")
 				?.getContext("2d");
@@ -195,5 +191,53 @@ export function tires(ctx: AudioContext) {
 			0.06,
 		);
 		gain.gain.setTargetAtTime(amount * 0.4, ctx.currentTime, 0.045);
+	};
+}
+
+export function ringChallenge() {
+	const done = new Set<number>();
+	let zone = -1,
+		distance = 0;
+	return {
+		done,
+		reset() {
+			zone = -1;
+			distance = 0;
+			done.clear();
+		},
+		tick(p: Driver, dt: number) {
+			const i = zones.findIndex(
+				([x, z, r]) => Math.abs(Math.hypot(p.x - x, p.z - z) - r) < 11,
+			);
+			if (zone !== i || !p.scoring) distance = 0;
+			zone = i;
+			if (i < 0 || done.has(i) || !p.scoring) return false;
+			distance += dt * p.v;
+			if (distance < 45) return false;
+			done.add(i);
+			zoneBonus(p, 500);
+			return true;
+		},
+		label() {
+			if (done.size === zones.length)
+				return "2/2 · Both rings clear · Freestyle or R to reset";
+			if (zone >= 0 && !done.has(zone))
+				return (
+					(done.size ? "1/2 clear · " : "") +
+					"Ring " +
+					(zone ? "B" : "A") +
+					" · " +
+					Math.floor(distance) +
+					" / 45 m"
+				);
+			if (done.size)
+				return (
+					"1/2 · Ring " +
+					(done.has(0) ? "A" : "B") +
+					" clear · Slide 45 m in " +
+					(done.has(0) ? "B" : "A")
+				);
+			return "0/2 · Slide 45 m inside either pink ring";
+		},
 	};
 }

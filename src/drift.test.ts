@@ -100,3 +100,24 @@ test("a tap initiates, throttle carries, countersteer trims, lift unwinds", () =
 	tick(160, false, true);
 	expect(p.slide).toBe(false);
 });
+import { ringChallenge } from "./practice";
+test("ring goals stay complete and award only once until restart", () => {
+	const c = ringChallenge(),
+		p = spawn(-31, -66);
+	p.scoring = true;
+	p.v = 25;
+	for (let i = 0; i < 500; i++) c.tick(p, step);
+	expect(c.label()).toContain("Ring A clear");
+	expect(p.points).toBe(500);
+	p.x = 158;
+	p.z = 60;
+	for (let i = 0; i < 500; i++) c.tick(p, step);
+	p.scoring = false;
+	p.x = 0;
+	p.z = 0;
+	c.tick(p, step);
+	expect(c.label()).toContain("Both rings clear");
+	expect(p.points).toBe(1000);
+	c.reset();
+	expect(c.done.size).toBe(0);
+});

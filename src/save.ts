@@ -19,6 +19,9 @@ export const colors = [
 ];
 const fresh = () => ({
 	version: 1,
+	stage: 0,
+	wanted: 0,
+	duels: Array(10).fill(0) as number[],
 	credits: 0,
 	rep: 0,
 	car: 0,
@@ -76,6 +79,11 @@ export function parse(raw: string) {
 	}
 	if (
 		data.version !== 1 ||
+		!Number.isInteger(data.stage) ||
+		data.stage > 18 ||
+		!Number.isInteger(data.wanted) ||
+		data.wanted > 5 ||
+		data.duels.some((x: number) => !Number.isSafeInteger(x)) ||
 		![0, 1, 2].includes(data.driftMode) ||
 		data.handling.some((n: number) => ![0, 1, 2].includes(n)) ||
 		data.mapVersion !== 2 ||
@@ -96,18 +104,43 @@ export function parse(raw: string) {
 		throw Error("Invalid values");
 	return data as ReturnType<typeof fresh>;
 }
-function load() {
+export type Profile = ReturnType<typeof fresh>;
+const key = "neon-road-v1";
+function load(career = false) {
 	try {
-		return parse(localStorage.getItem("neon1") || "{}");
-	} catch {
-		return fresh();
-	}
+		const raw = localStorage.getItem(career ? key : "neon1");
+		if (raw) return parse(raw);
+		if (career)
+			return {
+				...fresh(),
+				integrity: 82,
+				credits: 350,
+				visited: [1, 0, 0, 0, 0, 0],
+				difficulty: 0.8,
+			};
+	} catch {}
+	return fresh();
 }
-export const save = load();
+const arcade = load(),
+	story = load(true);
+export let save = arcade;
+export let campaign = false;
+export function switchProfile(active: boolean) {
+	persist();
+	campaign = active;
+	save = active ? story : arcade;
+	if (active)
+		Object.assign(story, {
+			quality: arcade.quality,
+			volume: arcade.volume,
+			reduced: arcade.reduced,
+			assist: arcade.assist,
+		});
+}
 export function persist() {
 	try {
 		if (typeof localStorage === "undefined") return;
-		localStorage.setItem("neon1", JSON.stringify(save));
+		localStorage.setItem(campaign ? key : "neon1", JSON.stringify(save));
 	} catch {
 		console.warn("Local save unavailable");
 	}
@@ -149,7 +182,7 @@ export function backup() {
 	a.href = URL.createObjectURL(
 		new Blob([JSON.stringify(save)], { type: "application/json" }),
 	);
-	a.download = "neon-career.json";
+	a.download = campaign ? "road-to-redline.json" : "neon-arcade.json";
 	a.click();
 	setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -163,7 +196,13 @@ export function restore(refresh: () => void) {
 		try {
 			if (file.size > 8192) throw Error();
 			const data = parse(await file.text());
-			if (confirm("Replace this career with the selected save?")) {
+			if (
+				confirm(
+					campaign
+						? "Replace Road to Redline progress?"
+						: "Replace this arcade save?",
+				)
+			) {
 				Object.assign(save, data);
 				refresh();
 			}
@@ -176,7 +215,7 @@ export function restore(refresh: () => void) {
 export function erase(refresh: () => void) {
 	if (
 		confirm(
-			"Reset your local career and settings? Export a copy first to keep them.",
+			"Reset your arcade save and settings? Export a copy first to keep them.",
 		)
 	) {
 		Object.assign(save, fresh());

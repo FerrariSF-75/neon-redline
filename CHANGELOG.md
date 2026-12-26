@@ -28,3 +28,8 @@
 ## Power and damage preview
 - Starting nitrous requires more than 25% charge. Active boosts can drain the tank. The speed display shows BOOST or LOCKED.
 - Increased high-speed engine power and nitrous thrust. Below 35 HP, engine and nitrous output drop and drag increases. Use node boost-smoke.mjs for the browser check.
+
+## Road to Redline
+- Added six chapters across all eighteen events, ten rival invitations, repeatable upgraded rematches, day and night events, a championship and a separate garage economy.
+- Increased rival pace, acceleration and passing response. Added finite nitrous bursts. Kept traffic contact and damage.
+- Added one-time ring bonuses, A/B labels and persistent completion text until arena reset.

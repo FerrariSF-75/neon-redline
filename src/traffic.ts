@@ -460,10 +460,10 @@ export function raceTraffic(
 					const dx = o.x - pos.x,
 						dz = o.z - pos.z;
 					const gap = dx * sin - dz * cos;
-					if (gap < -9 || gap > 65) continue;
+					if (gap < -7 || gap > 78) continue;
 					const lateral = b.lane + dx * cos + dz * sin;
 					const crossing = Math.abs(Math.sin(o.a - pos.a)) * 1.2;
-					if (Math.abs(lateral - lane) > 2.38 + crossing) continue;
+					if (Math.abs(lateral - lane) > 2.18 + crossing) continue;
 					if (gap < 0) {
 						if (Math.abs(lane - b.lane) > 2) return -1;
 						continue;
@@ -472,13 +472,13 @@ export function raceTraffic(
 					if (
 						along < -2 &&
 						Math.abs(lane - b.lane) > 2 &&
-						gap < 9 + (b.v - along) * 1.35
+						gap < 6 + (b.v - along) * 0.88
 					)
 						return -1;
-					const available = gap - 7 + Math.min(0, along) * 1.15;
+					const available = gap - 5.5 + Math.min(0, along) * 0.65;
 					speed = Math.min(
 						speed,
-						Math.sqrt(Math.max(0, Math.max(0, along) ** 2 + 46 * available)),
+						Math.sqrt(Math.max(0, Math.max(0, along) ** 2 + 76 * available)),
 					);
 				}
 				return speed;
@@ -495,10 +495,21 @@ export function raceTraffic(
 					const margin = j >= 2 && chosen < 2 ? 0 : 3;
 					if (limits[j] > limits[chosen] + margin) chosen = j;
 				}
-				if (chosen !== current) b.commit = 0.85;
+				if (chosen !== current) b.commit = 0.39;
 			}
 			if (!b.commit || chosen !== current) b.desiredLane = lanes[chosen];
-			b.speedLimit = Math.max(0, limits[current]);
+			const destination = lanes.indexOf(b.desiredLane);
+			const passing =
+				b.commit > 0 &&
+				destination >= 0 &&
+				destination !== current &&
+				limits[destination] > limits[current];
+			b.speedLimit = Math.max(
+				0,
+				passing
+					? Math.min(limits[destination], limits[current] + 14)
+					: limits[current],
+			);
 		}
 		for (const car of cars) {
 			if (Math.abs(car.x - body.x) > 5 || Math.abs(car.z - body.z) > 5)

@@ -363,3 +363,104 @@ aside:has(~ #hunt) {
 .workshop p {
 	margin: 5px 0;
 }
+.story section {
+	width: min(445px, 90vw);
+	max-height: 80vh;
+	scrollbar-width: thin;
+}
+.careerHub {
+	background: linear-gradient(105deg, #050a17ed, #0a1022af);
+	padding: 18px 22px;
+	border-top: 3px solid #00e5ff;
+}
+.careerHub h2 {
+	font:
+		900 italic clamp(21px, 2.2vw, 32px) Orbitron,
+		sans-serif;
+	letter-spacing: -1px;
+	margin: 9px 0 12px;
+}
+.careerHub h3 {
+	font-size: 21px;
+	margin: 16px 0 4px;
+}
+.careerHub h3 span,
+.careerHub .details {
+	font-size: 14px;
+	letter-spacing: 1px;
+}
+.careerHub p {
+	margin: 6px 0 10px;
+	font-size: 16px;
+	letter-spacing: 0.65px;
+	line-height: 1.2;
+}
+.careerHub button {
+	width: 100%;
+	min-height: 33px;
+	height: 4.9vh;
+	font-size: 17px;
+	padding: 0 13px;
+}
+.careerHub .hubActions {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6px;
+}
+.careerHub .hubActions button {
+	background: #222d45;
+	color: white;
+	border-color: #637794;
+	margin: 1px 0;
+}
+.careerHub .hubActions button:hover {
+	background: #ff2d78;
+}
+.chapters {
+	display: flex;
+	gap: 4px;
+	margin-bottom: 14px;
+}
+.chapters i {
+	flex: 1;
+	border-top: 3px solid #404965;
+	color: #939eb6;
+	padding: 5px;
+	background: #1a2438;
+	text-align: center;
+}
+.chapters .active {
+	background: #ff2d78;
+	color: white;
+	border-color: #ff8caa;
+}
+.chapters .cleared {
+	color: #00e5ff;
+	border-color: #00e5ff;
+}
+.dispatch {
+	border-left: 2px solid #ff2d78;
+	background: #141c31;
+	padding: 11px 15px;
+	margin: 12px 0;
+}
+.dispatch p {
+	text-transform: none;
+	color: #ebf2ff;
+}
+.dispatch small {
+	font-size: 13px;
+	letter-spacing: 1px;
+}
+@media (max-width: 720px) {
+	.story article,
+	.story footer {
+		display: none;
+	}
+	.story section {
+		top: 53%;
+	}
+	.story header {
+		top: 2vh;
+	}
+}

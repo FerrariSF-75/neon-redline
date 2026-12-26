@@ -1,3 +1,4 @@
+import { drivers } from "./career";
 import * as T from "three";
 import { flat, box, car } from "./car";
 import {
@@ -63,6 +64,7 @@ export function course(city: T.Group) {
 		b.paint.color.set(color);
 		b.g.remove(b.glow, b.light);
 		b.body.remove(b.glow, b.light);
+		b.g.add(b.glow);
 		const beacon = box(b.g, flat("#ff0033"), 0, 1.52, 0, 1.1, 0.13, 0.24);
 		city.add(b.g);
 		return { ...b, beacon };
@@ -89,16 +91,25 @@ export function course(city: T.Group) {
 			marker.visible =
 				!r && Math.hypot(marker.position.x - p.x, marker.position.z - p.z) > 18;
 
-		bots.forEach((b, i) => {
-			b.g.visible = !!r?.bots[i];
-			if (!r || !b.g.visible) return;
+		for (const b of bots) b.g.visible = false;
+		r?.bots.forEach((driver, i) => {
+			const b = bots[driver.identity < 0 ? i : driver.identity % 5];
+			b.g.visible = true;
 			const pos = rival(r, i);
 			b.g.position.set(pos.x, height(pos.x, pos.z), pos.z);
 			const body = r.bots[i].body;
 			b.deform(body.frontDent, body.rearDent, body.leftDent, body.rightDent);
 			b.g.rotation.y = -pos.a;
+			b.glow.color.set(body.boost ? 0x00e5ff : 0xff0033);
+			b.glow.intensity = body.boost ? 7 : 0;
 			b.beacon.visible = !!r?.hunt;
-			b.paint.color.set(r?.hunt ? "#242838" : colors[i]);
+			b.paint.color.set(
+				r?.hunt
+					? "#242838"
+					: driver.identity >= 0
+						? drivers[driver.identity][1]
+						: colors[i],
+			);
 			(b.beacon.material as T.MeshBasicMaterial).color.set(
 				save.reduced || Math.sin(now * 0.012 + i) > 0 ? "#ff1744" : "#00dfff",
 			);
@@ -175,11 +186,11 @@ export function course(city: T.Group) {
 							"/" +
 							(r.bots.length + 1) +
 							" · " +
-							rivals[0] +
-							" / " +
-							rivals[1] +
-							" / " +
-							rivals[2]
+							r.bots
+								.map((o, j) =>
+									o.identity < 0 ? rivals[j] : drivers[o.identity][0],
+								)
+								.join(" / ")
 						: r.kind;
 			info.textContent =
 				r.time < 0

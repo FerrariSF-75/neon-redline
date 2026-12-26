@@ -183,3 +183,18 @@ test("physical police contacts allow skilled escapes", () => {
 		expect(outcomes.some((row) => row[0] === "Escaped")).toBe(true);
 	}
 });
+test("a healthy field closes a 60 m lead on a 34 HP stock car on a clear straight", () => {
+	const race = begin(0, 1, 1, false, () => 0.4);
+	race.path = Array.from({ length: 32 }, (_, i) => [0, -60 * i]);
+	race.next = 2;
+	race.time = 0;
+	const p = spawn(0, -60);
+	p.hp = 34;
+	p.v = 43;
+	for (let i = 0; i < 120 * 9; i++) {
+		drive(p, { KeyW: true }, 0, 1, (x, z) => ({ x, z, width: 10 }));
+		update(race, p, step);
+	}
+	expect(race.rank).toBe(4);
+	expect(race.bots.every((b) => b.body.n < 100)).toBe(true);
+});

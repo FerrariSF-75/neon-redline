@@ -71,13 +71,18 @@ export function begin(
 			s: hunt ? -1.45 - i * 0.5 : 0,
 			v: 0,
 			slot: i,
+			identity: -1,
+			tier: 0,
+			style: -1,
 			body: spawn(),
 			speedLimit: Infinity,
 			desiredLane: [-3.6, 3.6, 6.5][i] ?? 0,
 			commit: 0,
 			regroup: 0,
 			lane: hunt ? [-3.5, 3.5, 6.5, -6.5, 0][i] : [-3.6, 3.6, 6.5][i],
-			pace: (39 + e.rating * 2 - i * 2 + random() * 3) * difficulty,
+			pace:
+				(59 + e.rating * 1.35 - i * 1.25 + random() * 3) *
+				(0.35 + 0.65 * difficulty),
 		}),
 	);
 	return {
@@ -196,6 +201,20 @@ export function update(r: Race, p: Driver, dt: number) {
 				? 3 + r.heat * 0.7
 				: -11 - (i % 3) * 4;
 		const gap = (r.progress - b.s) * segment;
+		// Spend a finite boost on clear straights when chasing or making a pass.
+		const boost = b.body;
+		boost.boost =
+			!r.hunt &&
+			bend < 0.065 &&
+			b.v > 20 &&
+			!boost.hit &&
+			b.speedLimit > b.v + 4 &&
+			(gap > 12 || b.commit > 0 || b.s > r.path.length - 3) &&
+			boost.n > (boost.boost ? 0 : 25);
+		boost.n = Math.max(
+			0,
+			Math.min(100, boost.n + dt * (boost.boost ? -26 : 7)),
+		);
 		const target = r.hunt
 			? Math.min(
 					88,
@@ -205,13 +224,25 @@ export function update(r: Race, p: Driver, dt: number) {
 			: Math.min(
 					b.speedLimit,
 					(0.72 + 0.0028 * b.body.hp) *
-						(b.pace / (1 + bend * 2.4)) *
+						(((b.pace + (boost.boost ? 24 : 0)) *
+							(b.style === 0 && bend < 0.05
+								? 1.075
+								: b.style === 2 && b.s > r.path.length * 0.6
+									? 1.1
+									: 1)) /
+							(1 + bend * (b.style === 1 ? 1.7 : 2.4))) *
 						(1 + 0.045 * Math.sin(r.time * 0.9 + i * 3)),
 				);
 		b.v += Math.max(
-			-32 * dt,
+			(r.hunt ? -32 : -40) * dt,
 			Math.min(
-				(r.hunt ? 22 + r.heat * 1.5 + r.level : 16 + i) * dt,
+				(r.hunt
+					? 22 + r.heat * 1.5 + r.level
+					: 24 +
+						i +
+						(b.style === 4 ? 3 : 0) +
+						b.tier +
+						(boost.boost ? 24 : 0)) * dt,
 				target - b.v,
 			),
 		);
@@ -234,7 +265,7 @@ export function update(r: Race, p: Driver, dt: number) {
 				: b.desiredLane) -
 				b.lane) *
 			dt *
-			(attacking ? 2.7 : r.hunt ? 1.6 : 2.2);
+			(attacking ? 2.7 : r.hunt ? 1.6 : 5.5 + b.tier * 0.4);
 	}
 	r.rank =
 		1 +
