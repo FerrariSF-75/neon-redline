@@ -230,6 +230,7 @@ export function traffic(city: T.Group) {
 	let spawnAge = 0,
 		launched = false;
 	const close: ReturnType<typeof spawnTraffic> = [];
+	const nearby: Vehicle[] = [];
 	function reset() {
 		spawnAge = 0;
 		launched = false;
@@ -243,7 +244,9 @@ export function traffic(city: T.Group) {
 		if (Math.abs(p.v) > 1) launched = true;
 		if (launched) spawnAge += step;
 		// Local following and intersection yielding only need a 10 Hz decision rate.
-		if (Math.floor(time * 10) !== Math.floor((time - step) * 10)) {
+		const field = r && !r.hunt ? r.bots.map((_, i) => rival(r, i)) : [];
+		const decide = Math.floor(time * 10) !== Math.floor((time - step) * 10);
+		if (decide) {
 			for (const b of close) {
 				const sx = Math.sin(b.a),
 					sz = -Math.cos(b.a);
@@ -259,6 +262,7 @@ export function traffic(city: T.Group) {
 				}
 				b.yielding =
 					ahead(p) ||
+					field.some((o) => Math.cos(o.a - b.a) > 0.7 && ahead(o)) ||
 					close.some(
 						(o) =>
 							o !== b &&
@@ -270,12 +274,14 @@ export function traffic(city: T.Group) {
 		close.length = 0;
 
 		if (r) rivalContacts(r, p, damage);
+		nearby.length = 0;
 		for (const b of cars) {
 			if (r && (r.hunt || b.seed % 7 >= 3)) continue;
 			if (b.crash.timer > 0) {
 				advanceCrash(b);
 				b.range = Math.hypot(b.x - p.x, b.z - p.z);
 				if (b.range < 80) close.push(b);
+				if (field.length) nearby.push(b);
 				if (b.range < 5 && spawnAge > 1.25) contact(p, b, damage);
 				continue;
 			}
@@ -291,7 +297,10 @@ export function traffic(city: T.Group) {
 			}
 			const j = Math.max(0, Math.min(b.edge.path.length - 2, Math.floor(b.s)));
 			const [x, z] = b.edge.path[j];
-			if (Math.abs(x - p.x) > 330 || Math.abs(z - p.z) > 330) {
+			if (
+				(Math.abs(x - p.x) > 330 || Math.abs(z - p.z) > 330) &&
+				!field.some((o) => Math.abs(x - o.x) < 100 && Math.abs(z - o.z) < 100)
+			) {
 				b.yielding = false;
 				b.x = b.range = Infinity;
 				continue;
@@ -315,9 +324,14 @@ export function traffic(city: T.Group) {
 			}
 			const separation = Math.hypot(b.x - p.x, b.z - p.z);
 			b.range = separation;
-			if (separation < 80) close.push(b);
+			const local =
+				separation < 80 ||
+				field.some((o) => Math.abs(b.x - o.x) < 80 && Math.abs(b.z - o.z) < 80);
+			if (local) close.push(b);
+			if (local && field.length) nearby.push(b);
 			if (spawnAge > 1.25 && separation < 5) contact(p, b, damage);
 		}
+		if (r && field.length) raceTraffic(r, p, nearby, decide);
 	}
 	function render(_p: Driver, r: Race | null) {
 		for (const m of parts) m.count = 0;
@@ -411,4 +425,93 @@ export function rivalContacts(r: Race, p: Driver, damage: number) {
 			);
 		}
 	});
+}
+
+// The same live traffic bodies remain active around competitors beyond the camera.
+export function raceTraffic(
+	r: Race,
+	p: Driver,
+	cars: Vehicle[],
+	decide: boolean,
+) {
+	if (r.hunt || r.time < 0) return;
+	const positions = r.bots.map((b, i) => ({ ...rival(r, i), v: b.v }));
+	for (const [i, b] of r.bots.entries()) {
+		if (b.s >= r.path.length - 1) continue;
+		const pos = positions[i],
+			sin = Math.sin(pos.a),
+			cos = Math.cos(pos.a);
+		const body = b.body;
+		Object.assign(body, pos);
+		body.hit = Math.max(0, body.hit - step);
+		b.commit = Math.max(0, b.commit - step);
+		if (decide) {
+			const lanes = [-5.9, -2, 2, 5.9];
+			const obstacles = [
+				...cars,
+				...positions.filter(
+					(o, j) => o !== pos && r.bots[j].s < r.path.length - 1,
+				),
+				p,
+			];
+			const limits = lanes.map((lane) => {
+				let speed = Infinity;
+				for (const o of obstacles) {
+					const dx = o.x - pos.x,
+						dz = o.z - pos.z;
+					const gap = dx * sin - dz * cos;
+					if (gap < -9 || gap > 65) continue;
+					const lateral = b.lane + dx * cos + dz * sin;
+					const crossing = Math.abs(Math.sin(o.a - pos.a)) * 1.2;
+					if (Math.abs(lateral - lane) > 2.38 + crossing) continue;
+					if (gap < 0) {
+						if (Math.abs(lane - b.lane) > 2) return -1;
+						continue;
+					}
+					const along = o.v * Math.cos(o.a - pos.a);
+					if (
+						along < -2 &&
+						Math.abs(lane - b.lane) > 2 &&
+						gap < 9 + (b.v - along) * 1.35
+					)
+						return -1;
+					const available = gap - 7 + Math.min(0, along) * 1.15;
+					speed = Math.min(
+						speed,
+						Math.sqrt(Math.max(0, Math.max(0, along) ** 2 + 46 * available)),
+					);
+				}
+				return speed;
+			});
+			const current = lanes.reduce(
+				(best, l, j) =>
+					Math.abs(l - b.lane) < Math.abs(lanes[best] - b.lane) ? j : best,
+				0,
+			);
+			let chosen = current;
+			if (!b.commit && limits[current] < b.pace) {
+				for (const j of [current + 1, current - 1]) {
+					if (limits[j] < 0 || j < 0 || j >= lanes.length) continue;
+					const margin = j >= 2 && chosen < 2 ? 0 : 3;
+					if (limits[j] > limits[chosen] + margin) chosen = j;
+				}
+				if (chosen !== current) b.commit = 0.85;
+			}
+			if (!b.commit || chosen !== current) b.desiredLane = lanes[chosen];
+			b.speedLimit = Math.max(0, limits[current]);
+		}
+		for (const car of cars) {
+			if (Math.abs(car.x - body.x) > 5 || Math.abs(car.z - body.z) > 5)
+				continue;
+			if (!contact(body, car, r.difficulty)) continue;
+			const lateral = (body.x - pos.x) * cos + (body.z - pos.z) * sin;
+			b.lane = Math.max(
+				-6.5,
+				Math.min(6.5, b.lane + lateral + body.side * 0.04),
+			);
+			b.v = Math.max(0, body.v);
+			b.commit = 0;
+		}
+		body.side *= Math.exp(-step * 7);
+	}
 }

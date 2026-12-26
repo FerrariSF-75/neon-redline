@@ -20,3 +20,7 @@
 - Traffic struck by the player now leaves its lane under impulse, spins on offset hits, loses speed and rejoins traffic with damage. Player panels deform at the struck end or side. Dents are temporary and integrity carries over.
 - MANHUNT units accelerate faster and alternate interception with flank coverage. Police hits increase capture. Clean rings restore five integrity and missed rings and hazards raise capture more.
 - Added contact-enabled pursuit simulations and a Chrome impact check in crash-smoke.mjs. Impacts use a planar model with visual panel dents. Traffic-to-traffic pileups and structural soft bodies remain outside this version.
+
+## Race traffic preview
+- Sprint, Circuit and Elimination rivals now look for passing lanes and brake when blocked. Traffic stays active near opponents even outside the player's view.
+- Rivals and traffic exchange impacts. Dents and integrity loss reduce a rival's pace. Rival routes still follow the race spline.

@@ -71,3 +71,53 @@ test("offset rear strike transfers linear and angular momentum and dents both ca
 	expect(b.crash.timer).toBe(0);
 	expect(b.v).toBeLessThan(5);
 });
+import { raceTraffic } from "./traffic";
+import { begin, rival, update } from "./race";
+import { step } from "./drive";
+test("rival changes lane around a slower car, brakes in a queue and transfers impacts", () => {
+	const r = begin(0),
+		p = spawn(4000, 4000);
+	r.time = 3;
+	r.bots.length = 1;
+	const b = r.bots[0];
+	b.lane = b.desiredLane = 2;
+	b.v = 38;
+	const pos = rival(r, 0);
+	function obstacle(gap: number, lane: number) {
+		return {
+			...spawnTraffic()[0],
+			a: pos.a,
+			v: 9,
+			x: pos.x + gap * Math.sin(pos.a) + lane * Math.cos(pos.a),
+			z: pos.z - gap * Math.cos(pos.a) + lane * Math.sin(pos.a),
+		};
+	}
+	const leader = obstacle(17, 0);
+	raceTraffic(r, p, [leader], true);
+	expect(b.desiredLane).not.toBe(2);
+	b.commit = 0;
+	raceTraffic(r, p, [leader, obstacle(12, -4), obstacle(12, 4)], true);
+	expect(b.desiredLane).toBe(2);
+	update(r, p, step);
+	expect(b.v).toBeLessThan(38);
+	const car = obstacle(4, 0);
+	raceTraffic(r, p, [car], false);
+	expect(b.v).toBeLessThan(24);
+	expect(b.body.hp).toBeLessThan(100);
+	expect(car.crash.timer).toBeGreaterThan(0);
+});
+test("opponents encounter traffic outside the player render radius", () => {
+	const r = begin(0, 1, 1, false, () => 0.4),
+		flow = traffic(new Group()),
+		p = spawn(3500, 3500);
+	r.time = 0;
+	let slowed = false;
+	for (let i = 0; i < 120 * 155; i++) {
+		flow.tick(p, r, 1);
+		update(r, p, step);
+		slowed ||= r.bots.some((b) => b.speedLimit < b.pace);
+	}
+	expect(slowed).toBe(true);
+	expect(r.bots.every((b) => b.s === r.path.length - 1)).toBe(true);
+	expect(r.bots.some((b) => b.body.hp < 100)).toBe(true);
+});

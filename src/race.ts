@@ -1,5 +1,5 @@
 import { zoneBonus } from "./drift";
-import type { Driver } from "./drive";
+import { spawn, type Driver } from "./drive";
 import { route, dist, type Point } from "./roads";
 export const rivals = ["Juno", "Rook", "Nyx"];
 export const modes = ["Rookie", "Street", "Pro", "Elite", "Nightmare"];
@@ -71,6 +71,10 @@ export function begin(
 			s: hunt ? -1.45 - i * 0.5 : 0,
 			v: 0,
 			slot: i,
+			body: spawn(),
+			speedLimit: Infinity,
+			desiredLane: [-3.6, 3.6, 6.5][i] ?? 0,
+			commit: 0,
 			regroup: 0,
 			lane: hunt ? [-3.5, 3.5, 6.5, -6.5, 0][i] : [-3.6, 3.6, 6.5][i],
 			pace: (39 + e.rating * 2 - i * 2 + random() * 3) * difficulty,
@@ -198,8 +202,12 @@ export function update(r: Race, p: Driver, dt: number) {
 					Math.max(0, p.v + 7 + r.heat + Math.max(0, gap - 15) * 0.32),
 					Math.max(0, p.v + (r.progress - b.s) * 38 + offset + r.level * 0.7),
 				)
-			: (b.pace / (1 + bend * 2.4)) *
-				(1 + 0.045 * Math.sin(r.time * 0.9 + i * 3));
+			: Math.min(
+					b.speedLimit,
+					(0.72 + 0.0028 * b.body.hp) *
+						(b.pace / (1 + bend * 2.4)) *
+						(1 + 0.045 * Math.sin(r.time * 0.9 + i * 3)),
+				);
 		b.v += Math.max(
 			-32 * dt,
 			Math.min(
@@ -223,10 +231,10 @@ export function update(r: Race, p: Driver, dt: number) {
 								: lane * 0.38 + (i % 2 ? 1 : -1) * (3.1 + i * 0.6),
 						),
 					)
-				: [-3.6, 2.7, 5.9][b.slot] + Math.sin(r.time * 0.5) * 0.55) -
+				: b.desiredLane) -
 				b.lane) *
 			dt *
-			(attacking ? 2.7 : r.hunt ? 1.6 : 0.9);
+			(attacking ? 2.7 : r.hunt ? 1.6 : 2.2);
 	}
 	r.rank =
 		1 +

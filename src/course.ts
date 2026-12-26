@@ -94,6 +94,8 @@ export function course(city: T.Group) {
 			if (!r || !b.g.visible) return;
 			const pos = rival(r, i);
 			b.g.position.set(pos.x, height(pos.x, pos.z), pos.z);
+			const body = r.bots[i].body;
+			b.deform(body.frontDent, body.rearDent, body.leftDent, body.rightDent);
 			b.g.rotation.y = -pos.a;
 			b.beacon.visible = !!r?.hunt;
 			b.paint.color.set(r?.hunt ? "#242838" : colors[i]);
