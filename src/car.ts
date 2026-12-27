@@ -359,12 +359,22 @@ export function car(id = 0) {
 	const glow = new T.PointLight(0xff0033, 3, 2);
 	glow.position.set(0, 0.52, 2.58);
 	g.add(glow);
-	const light = new T.Group();
+	const light = new T.Group(),
+		beams: T.SpotLight[] = [],
+		headlightPower = 310;
 	for (const s of [-1, 1]) {
-		const beam = new T.SpotLight(0xe0f3ff, 310, 49, 0.215, 0.92, 0.48);
+		const beam = new T.SpotLight(
+			0xe0f3ff,
+			headlightPower,
+			49,
+			0.215,
+			0.92,
+			0.48,
+		);
 		beam.position.set(0.68 * s, 0.59, -2.36);
 		beam.target.position.set(s * 1.26, -0.18, -19);
 		light.add(beam, beam.target);
+		beams.push(beam);
 	}
 	const body = new T.Group();
 	for (const child of [...g.children])
@@ -421,8 +431,10 @@ export function car(id = 0) {
 	}
 	function fit(parts: number, steer = 0, travel = 0, lifts?: number[]) {
 		for (const [bit, panel] of attachments) panel.visible = !(parts & bit);
-		light.children[0].visible = !(parts & leftLamp);
-		light.children[2].visible = !(parts & rightLamp);
+		// Three.js specializes lit shaders for the number of visible lights.
+		// Keep both slots present on impact so damage is only a uniform change.
+		beams[0].intensity = parts & leftLamp ? 0 : headlightPower;
+		beams[1].intensity = parts & rightLamp ? 0 : headlightPower;
 		wheels.forEach((wheel, i) => {
 			const hub = wheel.parent!;
 			hub.position.y = radius + (lifts?.[i] ?? 0);

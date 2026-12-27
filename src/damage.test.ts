@@ -69,8 +69,10 @@ test("all six models keep their tire and rim mesh inside the fender at both stee
 		}
 		vehicle.fit(leftLamp | frontBumper | struts[0]);
 		expect(vehicle.attachments.get(frontBumper)?.visible).toBe(false);
-		expect(vehicle.light.children[0].visible).toBe(false);
-		expect(vehicle.light.children[2].visible).toBe(true);
+		expect((vehicle.light.children[0] as T.SpotLight).intensity).toBe(0);
+		expect(
+			(vehicle.light.children[2] as T.SpotLight).intensity,
+		).toBeGreaterThan(0);
 		expect(vehicle.wheels[0].parent?.rotation.z).toBeLessThan(-0.1);
 		vehicle.fit(0);
 		expect(vehicle.attachments.get(frontBumper)?.visible).toBe(true);
@@ -103,4 +105,31 @@ test("old saves preserve equipped HP and new saves preserve model-specific compo
 	expect(parse(JSON.stringify(old)).brokenParts).toEqual([0, 72, 0, 0, 0, 0]);
 	old.brokenParts[1] = 1024;
 	expect(() => parse(JSON.stringify(old))).toThrow();
+});
+
+test("wall damage and repairs preserve both shader light slots", () => {
+	canvas();
+	const vehicle = car();
+	const lamps = vehicle.light.children.filter(
+		(object): object is T.SpotLight => object instanceof T.SpotLight,
+	);
+	const power = lamps[0].intensity;
+	expect(power).toBeGreaterThan(0);
+	for (const bits of [
+		leftLamp,
+		rightLamp,
+		leftLamp | rightLamp | frontBumper,
+		0,
+	]) {
+		vehicle.fit(bits);
+		const visible: T.SpotLight[] = [];
+		vehicle.light.traverseVisible((object) => {
+			if (object instanceof T.SpotLight) visible.push(object);
+		});
+		expect(visible.map((l) => l.id)).toEqual(lamps.map((l) => l.id));
+		expect(visible.map((l) => l.intensity)).toEqual([
+			bits & leftLamp ? 0 : power,
+			bits & rightLamp ? 0 : power,
+		]);
+	}
 });

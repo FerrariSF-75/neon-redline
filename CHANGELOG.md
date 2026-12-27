@@ -71,3 +71,7 @@ The new sidewalks rise 17 cm above the road. Each wheel follows the raised surfa
 Sprints, circuits, eliminations and timed trials add five seconds when the car's center crosses the curb or a shallow tire clip continues for nine metres. A quarter second back on the road rearms the rule. The clock, results, personal bests and daily ghost include the penalty. Rivals can finish during the added time. Free roam, drift events, practice and pursuits are exempt.
 
 Free roam has roughly one fifth fewer civilian cars. Races retain their existing density. Traffic follows curved paths through intersections, adjusts speed in queues and reacts to a close cutoff with a short horn and headlight flash. Reduced motion disables flashes. The volume setting controls the new engine, road, boost, shift, curb and horn sounds. Each of the six cars has a separate sound profile.
+
+## Wall impact performance
+
+Broken headlights now keep their light slots and drop to zero output, including in the volumetric pass. This avoids compiling new city lighting shaders at the first impact. Repairs restore each lamp independently.

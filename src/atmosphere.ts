@@ -130,7 +130,7 @@ export function lightVolume(renderer: T.WebGLRenderer) {
 				.applyMatrix4(camera.matrixWorldInverse)
 				.sub(origin)
 				.normalize();
-			if (!lamp.visible) axis.setScalar(0);
+			if (!lamp.visible || lamp.intensity === 0) axis.setScalar(0);
 		}
 		uniforms.unproject.value.copy(camera.projectionMatrixInverse);
 		uniforms.steps.value = quality === 2 ? 24 : 12;
