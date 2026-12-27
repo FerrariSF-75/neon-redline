@@ -13,7 +13,7 @@ test("shuffled pursuits use connected circuits without recent repeats", () => {
 	}
 });
 import { begin, point, update } from "./race";
-import { spawn, step } from "./drive";
+import { drive, spawn, step } from "./drive";
 test("red fields take speed, charge and HP once on contact and a wide pass stays clean", () => {
 	for (const offset of [0, 7]) {
 		const r = begin(16, 1, 2),
@@ -127,4 +127,54 @@ test("sustained containment increases pressure until one flank opens", () => {
 	r.bots[0].s = -1;
 	update(r, p, step);
 	expect(r.boxedSeconds).toBe(0);
+});
+
+function patrolStraight(gap: number) {
+	const r = begin(16, 1, 1, false, () => 0.5);
+	r.path = Array.from({ length: 31 }, (_, i) => [0, -60 * i]);
+	r.line = Array.from({ length: 301 }, (_, i) => [0, -6 * i]);
+	r.legLengths = r.path.slice(1).map(() => 60);
+	r.next = 3;
+	r.time = 1;
+	r.bots.length = 1;
+	const b = r.bots[0];
+	b.s = (120 - gap) / 60;
+	b.lane = 0;
+	b.v = 40;
+	const p = spawn(0, -120);
+	p.v = 40;
+	r.capture = 40;
+	for (const zone of r.zones) zone.hazard = false;
+	return { r, p, b };
+}
+test("capture rises fastest at close range and falls with a clear lead", () => {
+	function rate(gap: number) {
+		const { r, p } = patrolStraight(gap);
+		update(r, p, step);
+		return (r.capture - 40) / step;
+	}
+	expect(rate(4.8)).toBeGreaterThan(rate(10) + 1);
+	expect(rate(10)).toBeGreaterThan(rate(14));
+	expect(rate(35)).toBeLessThan(-2);
+});
+test("a two-second boost opens space against a trailing Patrol unit", () => {
+	const { r, p } = patrolStraight(10);
+	for (let j = 0; j < 240; j++) {
+		drive(p, { KeyW: true, ShiftLeft: true }, 0, 1, (x, z) => ({
+			x,
+			z,
+			width: 12,
+		}));
+		update(r, p, step);
+	}
+	const gap = rival(r, 0).z - p.z;
+	expect(gap).toBeGreaterThan(35);
+});
+test("a patrol brakes before a sharp turn", () => {
+	const { r, p, b } = patrolStraight(15);
+	r.line = r.line.map((v, i) => (i > 20 ? [(i - 20) * 6, -120] : v));
+	r.path = r.line.filter((_, i) => i % 10 === 0);
+	b.v = 45;
+	update(r, p, step);
+	expect(b.v).toBeLessThan(45);
 });

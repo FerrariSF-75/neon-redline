@@ -96,6 +96,7 @@ export function begin(
 			desiredLane: [-3.6, 3.6, 6.5][i] ?? 0,
 			commit: 0,
 			contactTime: 0,
+			trackedSpeed: null as number | null,
 			lane: hunt ? [-3.5, 3.5, 6.5, -6.5, 0][i] : [-3.6, 3.6, 6.5][i],
 			pace:
 				(59 + e.rating * 1.35 - i * 1.25 + random() * 3) *
@@ -213,16 +214,28 @@ function pursue(r: Race, p: Driver, i: number, dt: number, surge: boolean) {
 		? blocked
 			? Math.max(follow, 5.7)
 			: follow
-		: 8 + i * 4;
+		: 17 + i * 4;
+	// Each interceptor estimates pace over time rather than copying every
+	// throttle input. Its own engine and the road ahead bound the chase.
+	const reaction = 0.52 + i * 0.055 - 0.03 * r.level;
+	b.trackedSpeed ??= b.v;
+	b.trackedSpeed +=
+		(Math.max(0, p.v) - b.trackedSpeed) * (1 - Math.exp(-dt / reaction));
+	const straight =
+		53 + r.heat * 2 + r.level * 1.55 + (r.hard ? 3 : 0) - i * 0.75;
+	const future = roadPoint(
+		r,
+		Math.min(r.path.length - 1, b.s + 0.35 + b.v * 0.009),
+	);
+	const turn = 1 - Math.cos(future.a - pos.a);
+	const corner = Math.max(21 + r.heat, straight / (1 + 2.25 * turn));
 	const closing = Math.min(
-		13 + r.heat * 1.5 + r.level,
-		(ahead - spacing) * 1.55,
+		7 + r.heat * 0.65 + r.level * 0.4,
+		(ahead - spacing) * 0.91,
 	);
-	const target = Math.min(98, Math.max(0, p.v + closing));
-	b.v += Math.max(
-		-45 * dt,
-		Math.min((25 + 1.5 * r.heat + r.level) * dt, target - b.v),
-	);
+	const target = Math.min(corner, Math.max(0, b.trackedSpeed + closing));
+	const thrust = 15 + r.heat * 0.95 + r.level * 0.55;
+	b.v += Math.max(-36 * dt, Math.min(thrust * dt, target - b.v));
 	b.contactTime = Math.max(0, b.contactTime - dt);
 }
 
@@ -230,6 +243,7 @@ function director(r: Race, p: Driver, dt: number, surge: boolean) {
 	const { heat: h, time: t, level } = r;
 
 	let near = 0,
+		closest = Infinity,
 		left = false,
 		right = false;
 	for (const i of r.bots.keys()) {
@@ -238,6 +252,7 @@ function director(r: Race, p: Driver, dt: number, surge: boolean) {
 			dz = b.z - p.z;
 		const d = Math.hypot(dx, dz);
 		if (d < 15) near++;
+		closest = Math.min(closest, d);
 		if (d < 6.5) {
 			const lateral = dx * Math.cos(p.a) + dz * Math.sin(p.a);
 			if (lateral < -1.4) left = true;
@@ -249,6 +264,15 @@ function director(r: Race, p: Driver, dt: number, surge: boolean) {
 	r.pressure = (surge ? 1 : 0.41) * (1 + t / 100) * (r.hard ? 1.25 : 1);
 	r.stale += dt;
 	const drone = h >= 3 && surge && Math.sin(t * 1.7 + r.phase) > 0.35;
+	// A close patrol keeps applying pressure between surges. Use only
+	// the nearest unit for this bonus so a whole convoy cannot stack it.
+	const proximity = Math.max(0, Math.min(1, (15 - closest) / 10));
+	const closeRate = 3 * proximity * proximity * (r.hard ? 1.25 : 1);
+	// A moving driver with a genuine gap can shake pressure off. Checkpoint
+	// misses, damage and slowing down still count independently.
+	const breakaway =
+		Math.min(1, Math.max(0, (closest - 18) / 14)) *
+		Math.min(1, Math.max(0, (Math.abs(p.v) - 20) / 15));
 	const risk =
 		(Math.min(near, 2) * (1.32 + 0.08 * h) +
 			(r.boxed ? 1.1 + r.boxedSeconds * 2.2 : 0) +
@@ -261,7 +285,11 @@ function director(r: Race, p: Driver, dt: number, surge: boolean) {
 		100,
 		Math.max(
 			0,
-			r.capture + dt * ((risk - 0.6) * (0.85 + level * 0.095) + 0.17 * h),
+			r.capture +
+				dt *
+					((risk + closeRate - 0.6) * (0.85 + level * 0.095) +
+						0.17 * h -
+						2.2 * breakaway),
 		),
 	);
 	r.unbanked = Math.floor(
@@ -398,7 +426,7 @@ export function update(
 			p.hp = Math.min(100, p.hp + 5);
 			r.capture = Math.max(
 				0,
-				r.capture - (zone.repair ? 17 : 3.1 + r.heat * 2.6),
+				r.capture - (zone.repair ? 17 : 3.1 + r.heat * 2.6) - (r.heat - 1) * 2,
 			);
 			if (zone.repair) {
 				Object.assign(p, undamaged());

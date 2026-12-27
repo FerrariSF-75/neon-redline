@@ -1,4 +1,6 @@
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import * as T from "three";
+import { models, shell, roadWheel } from "./civilian";
 import { chassisShadow } from "./surfaceMaps";
 import {
 	frontBumper,
@@ -184,6 +186,7 @@ export function spawnTraffic() {
 				lane,
 				s,
 				seed: i * 1009 + j,
+				distance: 0,
 				base,
 				v: base,
 				range: Infinity,
@@ -327,39 +330,69 @@ export function traffic(
 	const cars = spawnTraffic(),
 		cube = new T.BoxGeometry(),
 		capacity = 144;
-	const parts = [
-		new T.MeshStandardMaterial({ metalness: 0.45, roughness: 0.42 }),
-		new T.MeshStandardMaterial({ color: 0x0b1224 }),
-		new T.MeshBasicMaterial({ color: 0xff244c }),
-		new T.MeshBasicMaterial({ color: 0xe3ffff }),
-		new T.MeshStandardMaterial({ color: 0x101018 }),
-		chassisShadow(),
-		flashPool(),
-	].map((material, index) => {
-		const m = new T.InstancedMesh(
-			index >= 5
-				? new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
-				: index === 4
-					? new T.CylinderGeometry(0.5, 0.5, 1, 12).rotateZ(Math.PI / 2)
-					: cube,
-			material,
-			capacity * 10,
-		);
-		m.frustumCulled = false;
-		if (index >= 5) m.layers.set(1);
-		m.castShadow = index < 2;
-		m.receiveShadow = index < 2;
-		city.add(m);
-		return m;
+	const parts: T.InstancedMesh[] = [];
+	function batch(
+		geometry: T.BufferGeometry,
+		material: T.Material,
+		perCar = 1,
+		shadows = false,
+	) {
+		const mesh = new T.InstancedMesh(geometry, material, capacity * perCar);
+		mesh.count = 0;
+		mesh.frustumCulled = false;
+		mesh.castShadow = mesh.receiveShadow = shadows;
+		city.add(mesh);
+		return parts.push(mesh) - 1;
+	}
+
+	const paint = new T.MeshStandardMaterial({
+		metalness: 0.35,
+		roughness: 0.32,
+		side: T.DoubleSide,
 	});
+	const detail = new T.MeshStandardMaterial({
+		vertexColors: true,
+		metalness: 0.36,
+		roughness: 0.29,
+		side: T.DoubleSide,
+	});
+	const designs = models.map((m) => {
+		const [body, trim] = shell(m);
+		return {
+			body: batch(body, paint, 1, true),
+			trim: batch(trim, detail, 1, true),
+		};
+	});
+	const bumper = batch(
+		new RoundedBoxGeometry(1, 0.21, 0.29, 1, 0.07).scale(1, 1 / 0.21, 1 / 0.29),
+		paint,
+		2,
+	);
+	const tail = batch(cube, new T.MeshBasicMaterial({ color: 0xff283e }), 4);
+	const head = batch(cube, new T.MeshBasicMaterial({ color: 0xe3ffff }), 4);
+	const wheels = batch(roadWheel(), detail, 4);
+	const farWheels = batch(
+		new T.CylinderGeometry(1, 1, 0.61, 10).rotateZ(Math.PI / 2),
+		new T.MeshStandardMaterial({ color: 0x17191e }),
+		4,
+	);
+	const plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+	const shadow = batch(plane, chassisShadow());
+	const beams = batch(plane, flashPool(), 2);
+	parts[shadow].layers.set(1);
+	parts[beams].layers.set(1);
 	const colors = [
-		"#cf493a",
-		"#8a95aa",
-		"#255da4",
-		"#eef4ff",
-		"#cd892b",
-		"#322842",
-		"#519182",
+		"#d8dce1",
+		"#626b72",
+		"#304d68",
+		"#902d33",
+		"#d5d0be",
+		"#395956",
+		"#283040",
+		"#f0eee6",
+		"#838998",
+		"#ad6440",
+		"#c1c2c6",
 	].map((c) => new T.Color(c));
 	const root = new T.Object3D(),
 		part = new T.Object3D(),
@@ -374,11 +407,12 @@ export function traffic(
 		d: number,
 		color?: T.Color,
 		camber = 0,
+		spin = 0,
 	) {
 		const mesh = parts[i];
 		part.position.set(x, y, z);
 		part.scale.set(w, h, d);
-		part.rotation.z = camber;
+		part.rotation.set(spin, 0, camber, "ZXY");
 		part.updateMatrix();
 		matrix.multiplyMatrices(root.matrix, part.matrix);
 		mesh.setMatrixAt(mesh.count, matrix);
@@ -495,6 +529,7 @@ export function traffic(
 		nearby.length = 0;
 		for (const b of cars) {
 			if (!inTraffic(b.seed, r)) continue;
+			b.distance += b.v * step;
 			if (b.crash.timer > 0) {
 				advanceCrash(b);
 				b.range = Math.hypot(b.x - p.x, b.z - p.z);
@@ -559,9 +594,13 @@ export function traffic(
 				)
 				.sort((a, b) => a.range - b.range)
 				.slice(0, capacity)) {
-				const type = b.seed % 4,
-					h = [0.7, 0.64, 0.74, 0.85][type],
-					length = [4.25, 4.55, 4.7, 4.35][type] - b.crash.front - b.crash.rear;
+				// A hash independent of spawn lane and density filtering keeps each
+				// class represented in both directions and across all modes.
+				const hash = Math.imul(b.seed + 1, 0x9e3779b1) >>> 0;
+				const type = (hash >>> 16) % models.length;
+				const model = models[type],
+					design = designs[type];
+				const length = model.length - b.crash.front - b.crash.rear;
 				const shift = (b.crash.front - b.crash.rear) / 2;
 				root.position.set(b.x, height(b.x, b.z), b.z);
 				root.rotation.set(
@@ -571,69 +610,96 @@ export function traffic(
 					"YXZ",
 				);
 				root.updateMatrix();
-				const color = colors[b.seed % colors.length];
-				piece(5, 0, 0.04, shift, 3.3, 1, length + 1.2);
+				const color =
+					colors[
+						model.name === "van" && hash % 3 !== 0 ? 7 : hash % colors.length
+					];
+				const width = 1 - b.crash.side * 0.12;
+				const scale = length / model.length;
 				const broken = b.crash.damage.parts;
 				const flash = !reduced && time < b.flashUntil;
-				const top = 0.59 + h / 2;
-				piece(0, 0, (top + 0.63) / 2, shift, 1.98, top - 0.63, length, color);
-				piece(0, 0, 0.45, shift, 1.92 - b.crash.side * 0.55, 0.36, 1.98, color);
-				piece(1, 0, 0.41, shift, 1.36, 0.38, length - 0.2);
-				const roof = [1.53, 1.27, 1.66, 1.96][type],
-					back = [0.37, 0.07, 0.26, 0.55][type],
-					depth = [2.82, 2.23, 3.16, 2.99][type];
-				piece(1, 0, (roof + 0.83) / 2, back, 1.66, roof - 0.83, depth);
-				piece(0, 0, roof, back, 1.7, 0.089, depth, color);
-				if (!(broken & rearBumper))
-					piece(0, 0, 0.46, shift + length / 2 - 0.14, 1.9, 0.36, 0.32, color);
-				if (!(broken & frontBumper))
-					piece(0, 0, 0.46, shift - length / 2 + 0.14, 1.9, 0.36, 0.32, color);
-				for (const s of [-1, 1])
-					piece(
-						0,
-						s * 0.84,
-						(roof + 0.83) / 2,
-						back,
-						0.038,
-						roof - 0.83,
-						0.085,
-						color,
-					);
+				piece(shadow, 0, 0.04, shift, 3.1, 1, length + 1);
+				piece(design.body, 0, 0, shift, width, 1, scale, color);
+				piece(design.trim, 0, 0, shift, width, 1, scale);
 				for (const side of [-1, 1]) {
+					if (!(broken & (side < 0 ? frontBumper : rearBumper)))
+						piece(
+							bumper,
+							0,
+							0.38,
+							shift + side * (length / 2 - 0.085),
+							model.width * width * 0.91,
+							0.19,
+							0.31,
+							color,
+						);
+					const x = side * width * (model.width / 2 - 0.294);
+					const tailY = model.belt - 0.19 - b.crash.rear * 0.24;
+					const tall = model.name === "van" || model.name === "hatch";
 					piece(
-						2,
-						side * 0.65,
-						0.78 - b.crash.rear * 0.4,
-						shift + length / 2,
-						0.48,
-						b.yielding ? 0.18 : 0.105,
-						0.04,
+						tail,
+						x,
+						tailY,
+						shift + length / 2 + 0.02,
+						tall ? 0.175 : 0.39,
+						b.yielding ? 0.15 : 0.088,
+						0.055,
+					);
+					piece(
+						tail,
+						x + side * 0.112,
+						tailY + (tall ? 0.142 : -0.049),
+						shift + length / 2 + 0.014,
+						0.074,
+						tall ? 0.37 : 0.14,
+						0.068,
 					);
 					if (!(broken & (side < 0 ? leftLamp : rightLamp))) {
 						if (flash)
-							piece(6, side * 0.8, 0.055, shift - length / 2 - 4, 4.2, 1, 8);
+							piece(
+								beams,
+								side * 0.8,
+								0.055,
+								shift - length / 2 - 4,
+								4.2,
+								1,
+								8,
+							);
+						const y = model.belt - 0.295 - b.crash.front * 0.22;
 						piece(
-							3,
-							side * 0.65,
-							0.79 - b.crash.front * 0.4,
-							shift - length / 2,
-							flash ? 0.68 : 0.5,
-							flash ? 0.23 : 0.11,
-							0.04,
+							head,
+							x,
+							y,
+							shift - length / 2 - 0.027,
+							flash ? 0.45 : 0.355,
+							flash ? 0.16 : 0.086,
+							0.055,
+						);
+						piece(
+							head,
+							x + side * 0.156,
+							y + 0.025,
+							shift - length / 2 - 0.03,
+							0.055,
+							0.122,
+							0.043,
 						);
 					}
-					for (const z of [-1.4, 1.4]) {
-						const bent = broken & struts[(side > 0 ? 2 : 0) + (z > 0 ? 1 : 0)];
+					for (const end of [-1, 1]) {
+						const bent =
+							broken & struts[(side > 0 ? 2 : 0) + (end > 0 ? 1 : 0)];
+						const r = model.radius;
 						piece(
-							4,
-							side * 0.84,
-							0.32,
-							z,
-							0.2,
-							0.64,
-							0.64,
+							b.range < 85 ? wheels : farWheels,
+							side * (model.width / 2 - 0.13) * width,
+							r,
+							shift + end * model.axle * scale,
+							r,
+							r,
+							r * scale,
 							undefined,
-							bent ? side * 0.22 : 0,
+							bent ? side * 0.24 : 0,
+							b.range < 85 ? -b.distance / r : 0,
 						);
 					}
 				}

@@ -75,3 +75,9 @@ Free roam has roughly one fifth fewer civilian cars. Races retain their existing
 ## Wall impact performance
 
 Broken headlights now keep their light slots and drop to zero output, including in the volumetric pass. This avoids compiling new city lighting shaders at the first impact. Repairs restore each lamp independently.
+
+## Patrol breakaways and civilian traffic
+
+- Patrols take time to react to acceleration, brake for bends and have individual speed limits that rise with heat and difficulty. They leave more space between surges.
+- The closest patrol adds pressure inside 15 m, peaking within 5 m at about 2.8 extra capture points per second on Street. This bonus applies once per pack. A lead over 18 m at speed starts to drain pressure faster, up to 2.2 extra points per second at 32 m and 126 km/h. Green and repair rings clear two extra points per heat level above one.
+- Added separate sedan, hatchback, estate, SUV and delivery van bodies for city traffic, with inset moving wheels, detailed glazing and trim, working lights and breakaway bumpers. Nearby vehicles use detailed rims and distant ones use simpler tires.
