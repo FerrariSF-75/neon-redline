@@ -21,7 +21,11 @@ try {
 	await career();
 	await shot("career");
 	await click("Garage");
-	await click("Repair · 108 CR");
+	assert.equal(
+		await p.getByRole("button", { name: /repair|tow to/i }).count(),
+		0,
+	);
+	assert.match(await p.locator("#wallet").innerText(), /350 CR/);
 	await click("Back");
 	await click("Phone · 0 rivals");
 	await click("Accept challenge");

@@ -1,3 +1,4 @@
+import { exits, signals, signalLights, signalFor } from "./signals";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import * as T from "three";
 import { models, shell, roadWheel } from "./civilian";
@@ -122,7 +123,10 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 			lever,
 			Math.max(0, impact - 4) * damage,
 		);
-		body[panel] = Math.min(0.68, body[panel] + Math.max(0, impact - 3) * 0.016);
+		body[panel] = Math.min(
+			0.68,
+			body[panel] + Math.max(0, impact - 3) * 0.016 * damage,
+		);
 	}
 	p.v = Math.max(-14, Math.min(maxSpeed, p.v + impulse * forward));
 	p.side = Math.max(-24, Math.min(24, p.side + impulse * right));
@@ -156,10 +160,6 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 	p.scoring = false;
 	return true;
 }
-const exits = Array.from(
-	{ length: Math.max(...edges.map((e) => Math.max(e.a, e.b))) + 1 },
-	(_, j) => edges.filter((e) => e.a === j || e.b === j),
-);
 // A stride of five rotates across all four lane and direction assignments.
 export function inTraffic(seed: number, r: Race | null) {
 	return r ? !r.hunt && !r.daily && seed % 7 < 3 : seed % 5 !== 0;
@@ -174,19 +174,25 @@ export function spawnTraffic() {
 				inner = j % 4 < 2,
 				lane = inner ? 1.82 + 0.28 * Math.sin(i + j * 1.9) : 5.65,
 				base = (inner ? 15 : 10) + ((i * 17 + j * 7) % 6),
-				s =
-					2 +
-					((j + 0.5 + Math.sin(i + j * 2) * 0.16) / n) * (edge.path.length - 5);
-			const pos = point(edge.path, s, dir * lane);
+				fraction = (j + 0.5 + Math.sin(i + j * 2) * 0.16) / n;
+			// Distribute both lanes outside the crossing, without stacking
+			// the last two cars against the same stop line.
+			const signal = signalFor(edge, dir);
+			const safe = signal ? (signal.line + 4) / signal.step : 2;
+			const start =
+				(dir > 0 ? 2 : safe) + fraction * (edge.path.length - 3 - safe);
+			const pos = point(edge.path, start, dir * lane);
 			return {
 				...pos,
 				a: pos.a + (dir < 0 ? Math.PI : 0),
 				edge,
 				dir,
 				lane,
-				s,
+				s: start,
 				seed: i * 1009 + j,
 				distance: 0,
+				signalSpeed: Infinity,
+				committed: false,
 				base,
 				v: base,
 				range: Infinity,
@@ -327,6 +333,8 @@ export function traffic(
 	city: T.Group,
 	honk?: (pan: number, seed: number) => void,
 ) {
+	const schedule = signals(),
+		lights = signalLights(city);
 	const cars = spawnTraffic(),
 		cube = new T.BoxGeometry(),
 		capacity = 144;
@@ -423,6 +431,8 @@ export function traffic(
 		nextHorn = 0;
 	let spawnAge = 0,
 		launched = false;
+	let activeCars = cars.filter((b) => inTraffic(b.seed, null));
+	let mode: Race | null = null;
 	const close: ReturnType<typeof spawnTraffic> = [];
 	const nearby: Vehicle[] = [];
 	function reset() {
@@ -450,7 +460,14 @@ export function traffic(
 				? r.bots.map((bot, i) => ({ ...rival(r, i), v: bot.v }))
 				: [];
 		const decide = Math.floor(time * 10) !== Math.floor((time - step) * 10);
-		if (decide) {
+		if (mode !== r) {
+			mode = r;
+			activeCars = cars.filter((b) => inTraffic(b.seed, r));
+			close.length = 0;
+			schedule(activeCars, time);
+		}
+		if (decide || time <= step) {
+			schedule(activeCars, time);
 			for (const b of close) {
 				const sx = Math.sin(b.a),
 					sz = -Math.cos(b.a);
@@ -527,8 +544,7 @@ export function traffic(
 
 		if (r) rivalContacts(r, p, damage);
 		nearby.length = 0;
-		for (const b of cars) {
-			if (!inTraffic(b.seed, r)) continue;
+		for (const b of activeCars) {
 			b.distance += b.v * step;
 			if (b.crash.timer > 0) {
 				advanceCrash(b);
@@ -538,7 +554,11 @@ export function traffic(
 				if (b.range < 5 && spawnAge > 1.25) contact(p, b, damage);
 				continue;
 			}
-			b.v += (b.target - b.v) * step * (b.target < b.v ? 6 : 0.88);
+			const target = Math.min(b.target, b.signalSpeed);
+			b.v += (target - b.v) * step * (target < b.v ? 6 : 0.88);
+			if (b.signalSpeed < 1) b.v = Math.min(b.v, b.signalSpeed);
+			if (b.v < 0.05 && target < 0.05) b.v = 0;
+			if (b.signalSpeed < b.base - 1) b.yielding = true;
 			followLane(b, time);
 			const j = Math.max(0, Math.min(b.edge.path.length - 2, Math.floor(b.s)));
 			const [x, z] = b.edge.path[j];
@@ -582,6 +602,7 @@ export function traffic(
 		if (r && field.length) raceTraffic(r, p, nearby, decide);
 	}
 	function render(_p: Driver, r: Race | null, reduced = false) {
+		lights(time);
 		for (const m of parts) m.count = 0;
 
 		if (!r?.hunt && !r?.daily)
@@ -600,8 +621,6 @@ export function traffic(
 				const type = (hash >>> 16) % models.length;
 				const model = models[type],
 					design = designs[type];
-				const length = model.length - b.crash.front - b.crash.rear;
-				const shift = (b.crash.front - b.crash.rear) / 2;
 				root.position.set(b.x, height(b.x, b.z), b.z);
 				root.rotation.set(
 					height(b.x + Math.sin(b.a), b.z - Math.cos(b.a)) - root.position.y,
@@ -614,33 +633,33 @@ export function traffic(
 					colors[
 						model.name === "van" && hash % 3 !== 0 ? 7 : hash % colors.length
 					];
-				const width = 1 - b.crash.side * 0.12;
-				const scale = length / model.length;
+				const length = model.length;
+
 				const broken = b.crash.damage.parts;
 				const flash = !reduced && time < b.flashUntil;
-				piece(shadow, 0, 0.04, shift, 3.1, 1, length + 1);
-				piece(design.body, 0, 0, shift, width, 1, scale, color);
-				piece(design.trim, 0, 0, shift, width, 1, scale);
+				piece(shadow, 0, 0.04, 0, 3.1, 1, length + 1);
+				piece(design.body, 0, 0, 0, 1, 1, 1, color);
+				piece(design.trim, 0, 0, 0, 1, 1, 1);
 				for (const side of [-1, 1]) {
 					if (!(broken & (side < 0 ? frontBumper : rearBumper)))
 						piece(
 							bumper,
 							0,
 							0.38,
-							shift + side * (length / 2 - 0.085),
-							model.width * width * 0.91,
+							side * (length / 2 - 0.085),
+							model.width * 0.91,
 							0.19,
 							0.31,
 							color,
 						);
-					const x = side * width * (model.width / 2 - 0.294);
-					const tailY = model.belt - 0.19 - b.crash.rear * 0.24;
+					const x = side * (model.width / 2 - 0.294);
+					const tailY = model.belt - 0.19;
 					const tall = model.name === "van" || model.name === "hatch";
 					piece(
 						tail,
 						x,
 						tailY,
-						shift + length / 2 + 0.02,
+						length / 2 + 0.02,
 						tall ? 0.175 : 0.39,
 						b.yielding ? 0.15 : 0.088,
 						0.055,
@@ -649,28 +668,20 @@ export function traffic(
 						tail,
 						x + side * 0.112,
 						tailY + (tall ? 0.142 : -0.049),
-						shift + length / 2 + 0.014,
+						length / 2 + 0.014,
 						0.074,
 						tall ? 0.37 : 0.14,
 						0.068,
 					);
 					if (!(broken & (side < 0 ? leftLamp : rightLamp))) {
 						if (flash)
-							piece(
-								beams,
-								side * 0.8,
-								0.055,
-								shift - length / 2 - 4,
-								4.2,
-								1,
-								8,
-							);
-						const y = model.belt - 0.295 - b.crash.front * 0.22;
+							piece(beams, side * 0.8, 0.055, -length / 2 - 4, 4.2, 1, 8);
+						const y = model.belt - 0.295;
 						piece(
 							head,
 							x,
 							y,
-							shift - length / 2 - 0.027,
+							-length / 2 - 0.027,
 							flash ? 0.45 : 0.355,
 							flash ? 0.16 : 0.086,
 							0.055,
@@ -679,7 +690,7 @@ export function traffic(
 							head,
 							x + side * 0.156,
 							y + 0.025,
-							shift - length / 2 - 0.03,
+							-length / 2 - 0.03,
 							0.055,
 							0.122,
 							0.043,
@@ -691,12 +702,12 @@ export function traffic(
 						const r = model.radius;
 						piece(
 							b.range < 85 ? wheels : farWheels,
-							side * (model.width / 2 - 0.13) * width,
+							side * (model.width / 2 - 0.13),
 							r,
-							shift + end * model.axle * scale,
+							end * model.axle,
 							r,
 							r,
-							r * scale,
+							r,
 							undefined,
 							bent ? side * 0.24 : 0,
 							b.range < 85 ? -b.distance / r : 0,
@@ -811,7 +822,32 @@ export function raceTraffic(
 					Math.abs(l - b.lane) < Math.abs(lanes[best] - b.lane) ? j : best,
 				0,
 			);
+			// If both adjacent gaps are closed, find a route out of a stopped
+			// queue one lane at a time. Check the entire sideways path at low speed.
+			const stalled = b.v < 4 && limits[current] < 5;
 			let chosen = current;
+			if (stalled && !b.commit) {
+				for (const target of [2, 3, 1, 0]) {
+					if (limits[target] <= limits[chosen] + 1) continue;
+					const shift = lanes[target] - b.lane;
+					const blocked = obstacles.some((o) => {
+						const dx = o.x - pos.x,
+							dz = o.z - pos.z;
+						const ahead = dx * sin - dz * cos;
+						const offset = (dx * cos + dz * sin) * Math.sign(shift);
+						return (
+							Math.abs(ahead) < 4.6 &&
+							offset > 0.65 &&
+							offset < Math.abs(shift) + 2.1
+						);
+					});
+					if (!blocked) chosen = target;
+				}
+				if (chosen !== current) {
+					b.desiredLane = lanes[current + Math.sign(chosen - current)];
+					b.commit = 0.5;
+				}
+			}
 			if (!b.commit && limits[current] < b.pace) {
 				for (const j of [current + 1, current - 1]) {
 					if (limits[j] < 0 || j < 0 || j >= lanes.length) continue;
@@ -838,6 +874,14 @@ export function raceTraffic(
 			if (Math.abs(car.x - body.x) > 5 || Math.abs(car.z - body.z) > 5)
 				continue;
 			if (!contact(body, car, r.difficulty)) continue;
+			// Reproject both components of the collision response onto the
+			// route so the next tick cannot place the rival back inside a stopped car.
+			const separation = (body.x - pos.x) * sin - (body.z - pos.z) * cos;
+			const leg = Math.max(
+				0,
+				Math.min(Math.floor(b.s), r.legLengths.length - 1),
+			);
+			b.s = Math.max(0, b.s + Math.min(0, separation) / r.legLengths[leg]);
 			const lateral = (body.x - pos.x) * cos + (body.z - pos.z) * sin;
 			b.lane = Math.max(
 				-6.5,

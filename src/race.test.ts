@@ -34,15 +34,19 @@ test("stationary capture, five heat levels and active opponents", () => {
 		for (let i = 0; i < 80 / step && !r.done; i++) update(r, p, step);
 		expect(r.outcome).toBe("Captured");
 		expect(rival(r, 0).x).not.toEqual(start.x);
-		expect(r.limit).toBe(36 + h * 7);
+		expect(r.limit).toBe(60 + h * 10);
 	}
 });
 test("successful objectives bank rewards, failure keeps owned cars", () => {
 	const r = begin(17, 1, 1, false, () => 0.8),
 		p = spawn(...r.path[0]);
 	p.v = 42;
-	for (let i = 0; i < 50 / step && !r.done; i++) {
-		const a = point(r.path, Math.max(0, r.time) * 0.7, 4);
+	for (let i = 0; i < (r.limit + 4) / step && !r.done; i++) {
+		const a = point(
+			r.path,
+			(Math.max(0, r.time) * 0.7) % (r.path.length - 1),
+			4,
+		);
 		p.x = a.x;
 		p.z = a.z;
 		update(r, p, step);
@@ -118,7 +122,7 @@ function simulate(
 }
 test("Nightmare is possible with objective steering but punishes ignoring fields", () => {
 	const results = Array.from({ length: 10 }, (_, i) =>
-		simulate(17, 5, 1.4, 5, true, i + 1),
+		simulate(17, 5, 1.4, 5, true, i + 1, false, 38),
 	);
 	expect(results.some((r) => r[0] === "Escaped")).toBe(true);
 	expect(results.filter((r) => r[0] !== "Escaped").length).toBeGreaterThan(4);

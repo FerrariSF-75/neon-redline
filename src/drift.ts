@@ -38,6 +38,7 @@ export function control(
 	mode: number,
 	setup: number,
 	id: number,
+	stability = true,
 ) {
 	const steering = Math.abs(p.steer),
 		sign = Math.sign(p.steer),
@@ -62,15 +63,17 @@ export function control(
 	} else p.hold = Math.max(0, p.hold - dt * (1 + 2 * p.brake));
 	const active = eligible && p.hold > 0;
 	if (!active && p.phase !== "Driving") p.phase = "Recovery";
-	const rate = tuning[setup].returnRate;
+	const rate = tuning[setup].returnRate * (stability ? 1 : 0.69);
 	p.blend +=
 		((active ? 1 : 0) - p.blend) *
 		(1 - Math.exp(-dt * (active ? 8 : 3.6 * rate)));
 	const peak =
-		[32, 39, 45][mode] *
+		[36, 46, 52][mode] *
 		tuning[setup].angle *
 		[0.96, 1.06, 1.14, 0.88, 1, 0.93][id];
-	const amplitude = Math.min(56, peak) * rad;
+	// The angle scored below includes lateral velocity as well as chassis slip.
+	const amplitude =
+		Math.min(stability ? 60 : 65, peak + (stability ? 0 : 7)) * rad;
 	const target = active
 		? p.direction *
 			amplitude *
@@ -111,7 +114,7 @@ export function score(p: Driver, dt: number, mode: number, contact: boolean) {
 		p.slide &&
 		p.v > [8, 10, 14][mode] &&
 		degrees > [10, 16, 24][mode] &&
-		degrees < 74 &&
+		degrees < 85 &&
 		Math.abs(p.yaw) > 0.09;
 	if (contact || p.hit) {
 		if (p.chain) {

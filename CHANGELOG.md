@@ -81,3 +81,16 @@ Broken headlights now keep their light slots and drop to zero output, including 
 - Patrols take time to react to acceleration, brake for bends and have individual speed limits that rise with heat and difficulty. They leave more space between surges.
 - The closest patrol adds pressure inside 15 m, peaking within 5 m at about 2.8 extra capture points per second on Street. This bonus applies once per pack. A lead over 18 m at speed starts to drain pressure faster, up to 2.2 extra points per second at 32 m and 126 km/h. Green and repair rings clear two extra points per heat level above one.
 - Added separate sedan, hatchback, estate, SUV and delivery van bodies for city traffic, with inset moving wheels, detailed glazing and trim, working lights and breakaway bumpers. Nearby vehicles use detailed rims and distant ones use simpler tires.
+
+## Free repairs
+
+- Cars return to full health with all parts restored after every event and on return to the main menu, career hub or garage. Existing saves get the same repair for free.
+- Removed repair fees and emergency towing. Damage still affects handling and speed during a run, including after pausing or resetting to a checkpoint.
+- Free roam retains collision response without losing HP or components. Events still damage parts and suspension. Body panels keep their shape after impact. Tires sit closer to the fender lip with steering clearance.
+
+## Arena, traffic and MANHUNT
+
+- Open the drift arena map with M. Six lettered activities have matching floating signs, a square radar, optional guidance and individual start positions. Press T to run a timed 60-second challenge with a local record.
+- Increased drift angles across presets. G switches stability assist while driving. Backspace pauses or goes back without leaving fullscreen. The bright pink Main menu button stays visible on every game page.
+- Strengthened road contrast and navigation markings on city maps. Traffic signals release one approach at a time with amber and clearance phases. Racers look for space to pass stopped queues.
+- MANHUNT runs now last 70–110 seconds with higher ring quotas. Patrols can briefly accelerate on straightaways. Roadside units join the chase from alternating sides with a warning. A clear lead under boost reduces capture faster.

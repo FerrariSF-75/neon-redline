@@ -178,3 +178,24 @@ test("a patrol brakes before a sharp turn", () => {
 	update(r, p, step);
 	expect(b.v).toBeLessThan(45);
 });
+test("a reserve enters from the shoulder with warning and never spawns on top of the player", () => {
+	const { r, p } = patrolStraight(40);
+	r.time = r.nextCall;
+	update(r, p, step);
+	const b = r.bots.at(-1)!;
+	expect(Math.abs(b.reserve)).toBe(1);
+	expect(Math.abs(b.lane)).toBeGreaterThan(7);
+	expect(p.z - rival(r, 1).z).toBeGreaterThan(120);
+	let seen = false;
+	for (let i = 0; i < 480; i++) {
+		p.z -= 40 * step;
+		update(r, p, step);
+		if (!seen && r.radio > 0) {
+			expect(b.v).toBe(0);
+			seen = true;
+		}
+	}
+	expect(seen).toBe(true);
+	expect(b.v).toBeGreaterThan(10);
+	expect(Math.abs(b.lane)).toBeLessThan(5);
+});

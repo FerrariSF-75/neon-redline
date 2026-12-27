@@ -85,7 +85,7 @@ export function drive(
 	p.n = clamp(p.n + step * (p.boost ? -26 : limited ? 0 : 7), 0, 100);
 	const steer = Number(k.axis || 0) || +!!k.KeyD - +!!k.KeyA;
 	p.steer = follow(p.steer, steer, steer ? 10 : 15);
-	control(p, step, !!k.Space, mode, setup, id);
+	control(p, step, !!k.Space, mode, setup, id, assist);
 	p.gas = follow(p.gas, gas, gas ? 7 : 17);
 	p.brake = follow(p.brake, reverse, 11);
 	const surface = road(p.x, p.z);

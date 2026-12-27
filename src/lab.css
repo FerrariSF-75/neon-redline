@@ -1,0 +1,388 @@
+button.main-menu,
+button.main-menu:first-of-type {
+	position: fixed;
+	z-index: 10;
+	right: 2.4vw;
+	top: 2.5vh;
+	width: auto;
+	min-height: 36px;
+	height: 5vh;
+	margin: 0;
+	padding: 0 24px;
+	background: #ff2571;
+	color: white;
+	letter-spacing: 2px;
+	border: 0;
+	border-radius: 4px;
+	clip-path: none;
+	box-shadow:
+		0 0 23px #ff185968,
+		inset 0 1px #ff8daf;
+	transform: skewX(-10deg);
+	font-size: clamp(15px, 2vh, 21px);
+}
+button.main-menu:hover:enabled,
+button.main-menu:focus-visible {
+	background: #ff4e8a;
+	outline: 2px solid white;
+}
+main:has(~ .main-menu) #wallet {
+	right: calc(3vw + 178px);
+	top: 4vh;
+}
+#perf {
+	top: 11vh;
+	right: 2.4vw;
+}
+.atlas-top {
+	padding-right: 166px;
+}
+button.stability,
+button.stability:first-of-type {
+	position: fixed;
+	bottom: calc(7vh + 4em);
+	right: 5vw;
+	left: auto;
+	width: auto;
+	height: auto;
+	min-height: 0;
+	font:
+		700 14px "Barlow Condensed",
+		sans-serif;
+	letter-spacing: 1.2px;
+	padding: 5px 12px;
+	color: #92f6ff;
+	background: #06121dd9;
+	border-left: 3px solid currentColor;
+	clip-path: none;
+}
+button.stability[aria-pressed="false"] {
+	color: #ffc854;
+}
+button.stability:hover:enabled {
+	background: #25364a;
+}
+.stability kbd {
+	color: white;
+	padding-right: 6px;
+}
+.arena-diagram {
+	width: 100%;
+	height: 100%;
+	display: block;
+	text-anchor: middle;
+	letter-spacing: 0;
+	font-family: "Barlow Condensed", sans-serif;
+}
+#lab-radar {
+	position: absolute;
+	bottom: 4vh;
+	left: 4vw;
+	height: auto;
+	min-height: 0;
+	clip-path: none;
+	padding: 0;
+	width: clamp(155px, 27vh, 275px);
+	background: #071424eb;
+	color: white;
+	border: 1px solid #466478;
+	border-radius: 9px;
+	box-shadow: 0 10px 24px #03041250;
+	text-align: center;
+}
+#lab-radar svg {
+	aspect-ratio: 1;
+	height: auto;
+}
+#lab-radar span {
+	display: block;
+	font:
+		700 14px "Barlow Condensed",
+		sans-serif;
+	color: #e3faff;
+	background: #193448;
+	padding: 5px 0;
+	border-radius: 0 0 8px 8px;
+}
+#lab-radar:hover {
+	border-color: #76edff;
+}
+#lab-status {
+	position: absolute;
+	top: 4vh;
+	left: 50%;
+	transform: translateX(-50%);
+	font-size: 16px;
+	color: #89f7fc;
+	text-shadow: 0 2px 6px #090919;
+	white-space: nowrap;
+}
+#root:has(#lab-status) #info {
+	top: 8vh;
+	font-size: clamp(15px, 1.62vw, 25px);
+	border-bottom: 2px solid #65e8dc;
+	padding: 6px 18px;
+	background: #071522db;
+}
+#root:has(#lab-status) #hint {
+	font-size: clamp(12px, 1vw, 15px);
+	letter-spacing: 1px;
+	max-width: 26vw;
+	line-height: 1.55;
+}
+.beacons {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	overflow: hidden;
+}
+.beacons > div:not([hidden]) {
+	display: flex;
+	align-items: stretch;
+	position: absolute;
+	top: 0;
+	left: 0;
+	font:
+		italic 700 16px / 1 "Barlow Condensed",
+		sans-serif;
+	letter-spacing: 1px;
+	background: #060d1cec;
+	box-shadow: 0 3px 13px #02041158;
+	border-bottom: 2px solid currentColor;
+}
+.beacons i {
+	font:
+		900 18px Orbitron,
+		sans-serif;
+	display: grid;
+	place-items: center;
+	width: 34px;
+	background: #071021;
+}
+.beacons > div > div {
+	padding: 6px 9px 5px 3px;
+}
+.beacons small {
+	display: block;
+	font-size: 12px;
+	color: white;
+	margin-top: 2px;
+}
+.beacons > div:after {
+	content: "";
+	position: absolute;
+	top: 100%;
+	left: calc(50% - 8px);
+	border: 8px solid transparent;
+	border-top: 10px solid currentColor;
+}
+.lab-map {
+	position: fixed;
+	inset: 0;
+	background: radial-gradient(ellipse at 68% 53%, #112a3c, #070e1a 75%);
+	padding: clamp(14px, 2.5vw, 40px);
+	display: grid;
+	grid-template: auto minmax(0, 1fr) / minmax(306px, 31vw) minmax(0, 1fr);
+	gap: 2vh 2vw;
+}
+.lab-map .atlas-top button,
+.lab-map .atlas-top button:hover {
+	width: auto;
+	height: 36px;
+	background: #172836;
+	color: white;
+	clip-path: none;
+	border: 1px solid #688497;
+}
+.lab-chart {
+	min-height: 0;
+	position: relative;
+}
+.lab-chart span {
+	position: absolute;
+	top: 2%;
+	right: 2%;
+	font-size: 18px;
+	color: white;
+}
+.lab-list {
+	align-self: center;
+	max-height: 100%;
+	overflow: auto;
+	padding-right: 6px;
+	scrollbar-width: thin;
+}
+.lab-count {
+	font-size: 16px;
+	color: #81ebea;
+	letter-spacing: 3px;
+	margin: 0 0 1.5vh;
+}
+.lab-list > button[aria-pressed] {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	color: white;
+	border: 1px solid #304258;
+	clip-path: none;
+	background: #101d30;
+	width: 100%;
+	min-height: 56px;
+	height: 8.4vh;
+	font-size: clamp(16px, 2vh, 21px);
+	padding: 4px 12px;
+}
+.lab-list i {
+	font:
+		900 21px Orbitron,
+		sans-serif;
+	min-width: 1.2em;
+}
+.lab-list > button[aria-pressed="true"] {
+	border-color: #86f7f3;
+	background: #173344;
+}
+.lab-list > button[aria-pressed]:hover {
+	background: #233d55;
+}
+.lab-list small {
+	display: block;
+	letter-spacing: 0.5px;
+	color: #bfd1e3;
+	margin-top: 3px;
+	font-size: clamp(13px, 1.6vh, 17px);
+}
+.lab-list b {
+	margin-left: auto;
+	color: #8cf7d7;
+	font-size: 15px;
+}
+.lab-actions {
+	display: flex;
+	gap: 6px;
+	margin-top: 9px;
+}
+.lab-actions button,
+.lab-list .attack {
+	flex: 1;
+	min-width: 0;
+	text-align: center;
+	padding: 0 6px;
+	width: 100%;
+	border: 1px solid #89efe9;
+	font-size: 16px;
+}
+.lab-actions button:nth-child(2):enabled {
+	color: white;
+	background: #1a3346;
+}
+.lab-list .attack {
+	background: #f7c46a;
+	color: #061222;
+	border: 0;
+}
+.lab-list .attack:hover {
+	background: white;
+}
+@media (max-height: 580px), (max-width: 870px) {
+	button.main-menu,
+	button.main-menu:first-of-type {
+		padding: 0 14px;
+		min-height: 30px;
+		font-size: 13px;
+	}
+	.atlas-top {
+		padding-right: 118px;
+	}
+	#root:has(#lab-status) #hint {
+		display: none;
+	}
+	#lab-radar {
+		width: clamp(108px, 27vh, 155px);
+	}
+	#lab-status {
+		font-size: 12px;
+		top: 2vh;
+	}
+	#root:has(#lab-status) #info {
+		font-size: 14px;
+		padding: 3px 6px;
+		top: 6vh;
+	}
+	#root:has(#lab-status) aside {
+		font-size: 12px;
+		top: 2vh;
+	}
+	#speed {
+		font-size: 16px;
+	}
+	button.stability,
+	button.stability:first-of-type {
+		bottom: calc(7vh + 50px);
+		font-size: 12px;
+	}
+}
+@media (max-width: 650px) and (orientation: portrait) {
+	.lab-map {
+		grid-template: auto 42vh 1fr / 1fr;
+	}
+	.lab-chart {
+		grid-row: 2;
+	}
+	.lab-map .atlas-title span,
+	.lab-map .atlas-title i {
+		display: none;
+	}
+	.lab-map .atlas-top button {
+		font-size: 12px;
+		padding: 0 5px;
+	}
+}
+#root:has(#lab-status) #hint {
+	max-width: min(21vw, 280px);
+	top: 10vh;
+}
+#root:has(#lab-status) #slide {
+	bottom: 4vh;
+}
+button.stability,
+button.stability:first-of-type {
+	bottom: calc(7vh + 82px);
+}
+#hunt {
+	font-size: clamp(11px, 1.23vw, 20px);
+	padding: 10px 1vw;
+	letter-spacing: 1px;
+	max-width: calc(100vw - 330px);
+	white-space: normal;
+	text-align: center;
+}
+@media (max-width: 850px) {
+	#hunt {
+		left: 2vw;
+		transform: none;
+		max-width: calc(100vw - 155px);
+	}
+	#hunt ~ #speed {
+		font-size: 14px;
+	}
+	button.stability,
+	button.stability:first-of-type {
+		bottom: calc(7vh + 55px);
+	}
+}
+button.lab-hit,
+button.lab-hit:first-of-type,
+button.lab-hit:hover:enabled {
+	margin: 0;
+	padding: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	clip-path: none;
+	background: transparent;
+}
+button.lab-hit:focus-visible {
+	outline: 2px solid white;
+	outline-offset: -3px;
+}

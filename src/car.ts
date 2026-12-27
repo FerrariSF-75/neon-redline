@@ -55,8 +55,16 @@ export function car(id = 0) {
 		white = flat("#dfffff"),
 		dark = flat("#050612");
 	const radius = [0.356, 0.342, 0.38, 0.365, 0.337, 0.346][id];
-	const arch = radius + 0.06,
+	const arch = radius + 0.047,
 		axle = 1.46;
+	// Leave a narrow lip over each sidewall at rest. Only the swept
+	// edge of a turning tire needs extra clearance in the wheel well.
+	const track = (front: boolean, yaw: number) => {
+		const tread = 0.137 * Math.cos(yaw) + radius * Math.abs(Math.sin(yaw));
+		const alloy =
+			0.159 * Math.cos(yaw) + radius * 0.78 * Math.abs(Math.sin(yaw));
+		return Math.min(front ? 0.954 : 0.96, 1.12 - Math.max(tread, alloy));
+	};
 	const attachments = new Map<number, T.Group>();
 	function attachment(bit: number) {
 		const group = new T.Group();
@@ -283,7 +291,7 @@ export function car(id = 0) {
 		for (const z of [-1.46, 1.46]) {
 			const hub = new T.Group();
 			g.add(hub);
-			hub.position.set(s * (z < 0 ? 0.866 : 0.928), radius, z);
+			hub.position.set(s * track(z < 0, 0), radius, z);
 			const wheel = new T.Group();
 			hub.add(wheel);
 			wheels.push(wheel);
@@ -294,19 +302,19 @@ export function car(id = 0) {
 				wheel.add(a);
 			}
 			wheel.scale.set(1, radius / 0.4, radius / 0.4);
-			disc(0.4, 0.208, 0, rubber);
-			disc(0.312, 0.016, 0.105, rim);
-			disc(0.292, 0.019, 0.106, dark);
-			disc(0.067, 0.04, 0.124, rim);
+			disc(0.4, 0.274, 0, rubber);
+			disc(0.312, 0.016, 0.138, rim);
+			disc(0.292, 0.012, 0.141, dark);
+			disc(0.067, 0.023, 0.147, rim);
 			for (let i = 0; i < spokes; i++) {
 				const a = (i * Math.PI * 2) / spokes;
 				box(
 					wheel,
 					rim,
-					s * 0.125,
+					s * 0.146,
 					0.163 * Math.cos(a),
 					0.163 * Math.sin(a),
-					0.032,
+					0.021,
 					0.26,
 					id === 2 ? 0.089 : 0.035,
 				).rotation.x = a + 0.21;
@@ -389,46 +397,6 @@ export function car(id = 0) {
 			part.receiveShadow = true;
 		}
 	});
-	// Keep a rest mesh for every body panel. Apply dents in chassis space
-	// only when the accumulated impact changes, leaving axles independent.
-	const meshes: T.Object3D[] = [];
-	body.traverse((o) => meshes.push(o));
-	const panels = meshes
-		.filter((o): o is T.Mesh => o instanceof T.Mesh)
-		.map((o) => {
-			o.updateMatrix();
-			const attr = o.geometry.getAttribute("position");
-			return {
-				o,
-				attr,
-				original: attr.clone(),
-				inverse: o.matrix.clone().invert(),
-			};
-		});
-	let previous = "0,0,0,0";
-	function deform(front: number, rear: number, left: number, right: number) {
-		const key = [front, rear, left, right].join();
-		if (key === previous) return;
-		previous = key;
-		const vertex = new T.Vector3();
-		for (const { o, attr, original, inverse } of panels) {
-			for (let i = 0; i < attr.count; i++) {
-				vertex.fromBufferAttribute(original, i).applyMatrix4(o.matrix);
-				const end = Math.max(0, Math.abs(vertex.z) - 1.36);
-				const dent = end * (vertex.z < 0 ? front : rear);
-				vertex.z -= Math.sign(vertex.z) * dent;
-				vertex.y += dent * (vertex.y > 0.5 ? 0.22 : -0.09);
-				vertex.x -=
-					Math.sign(vertex.x) *
-					Math.max(0, Math.abs(vertex.x) - 0.65) *
-					(vertex.x < 0 ? left : right);
-				vertex.applyMatrix4(inverse);
-				attr.setXYZ(i, vertex.x, vertex.y, vertex.z);
-			}
-			attr.needsUpdate = true;
-			o.geometry.computeVertexNormals();
-		}
-	}
 	function fit(parts: number, steer = 0, travel = 0, lifts?: number[]) {
 		for (const [bit, panel] of attachments) panel.visible = !(parts & bit);
 		// Three.js specializes lit shaders for the number of visible lights.
@@ -441,12 +409,11 @@ export function car(id = 0) {
 			const side = i < 2 ? -1 : 1;
 			const broken = !!(parts & struts[i]);
 			const frontWheel = i % 2 === 0;
-			hub.position.x =
-				side * ((frontWheel ? 0.866 : 0.928) - (broken ? 0.05 : 0));
+			const turn = frontWheel ? T.MathUtils.clamp(steer, -0.35, 0.35) : 0;
+			hub.position.x = side * (track(frontWheel, turn) - (broken ? 0.05 : 0));
 			hub.rotation.set(
 				0,
-				(frontWheel ? T.MathUtils.clamp(steer, -0.4, 0.4) : 0) +
-					(broken ? side * 0.07 : 0),
+				turn + (broken ? side * 0.07 : 0),
 				broken ? side * 0.22 : 0,
 				"YXZ",
 			);
@@ -461,7 +428,6 @@ export function car(id = 0) {
 		wing,
 		glow,
 		light,
-		deform,
 		fit,
 		attachments,
 	};

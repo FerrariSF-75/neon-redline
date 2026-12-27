@@ -118,7 +118,14 @@ export function course(city: T.Group) {
 			if (layer.instanceColor) layer.instanceColor.needsUpdate = true;
 		}
 	}
-	const colors = ["#ff245d", "#f6a300", "#9b6bff", "#6ecaff", "#ff7623"];
+	const colors = [
+		"#ff245d",
+		"#f6a300",
+		"#9b6bff",
+		"#6ecaff",
+		"#ff7623",
+		"#4587bf",
+	];
 	const shadow = new T.Mesh(
 		new T.PlaneGeometry(3.4, 5.8).rotateX(-Math.PI / 2),
 		chassisShadow(),
@@ -126,7 +133,7 @@ export function course(city: T.Group) {
 	shadow.position.y = 0.045;
 	shadow.layers.set(1);
 	const bots = colors.map((color, i) => {
-		const b = car(i + 1);
+		const b = car((i % 5) + 1);
 		b.g.add(shadow.clone());
 		b.paint.color.set(color);
 		b.g.remove(b.glow, b.light);
@@ -165,7 +172,6 @@ export function course(city: T.Group) {
 			const pos = rival(r, i);
 			b.g.position.set(pos.x, height(pos.x, pos.z), pos.z);
 			const body = r.bots[i].body;
-			b.deform(body.frontDent, body.rearDent, body.leftDent, body.rightDent);
 			b.fit(body.parts, 0, driver.s * 6);
 			const grade =
 				height(pos.x + Math.sin(pos.a), pos.z - Math.cos(pos.a)) -
@@ -242,13 +248,16 @@ export function course(city: T.Group) {
 		if (penalty) penalty.hidden = r.curb.notice <= 0;
 		const warning = document.getElementById("fieldWarning");
 		if (warning) {
-			warning.hidden = r.warning <= 0;
+			warning.hidden = r.warning <= 0 && !r.radio;
 			warning.textContent =
-				"RED FIELD HIT　−" +
-				(7 + r.heat) +
-				" HP　−15 N₂O　+" +
-				barrierPenalty +
-				"% CAPTURE";
+				r.warning <= 0
+					? "Interceptor · " +
+						((r.bots.at(-1)?.reserve ?? 0) > 0 ? "Right" : "Left")
+					: "RED FIELD HIT　−" +
+						(7 + r.heat) +
+						" HP　−15 N₂O　+" +
+						barrierPenalty +
+						"% CAPTURE";
 		}
 		const info = document.getElementById("info");
 		if (info) {

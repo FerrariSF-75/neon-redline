@@ -176,13 +176,19 @@ export function drawMap(p: Driver, r: Race | null, now: number) {
 	c.lineJoin = "round";
 	c.lineCap = "round";
 	if (full) drawAtlasBase(c, scale);
+	// Separating each carriageway from the ground keeps narrow streets legible.
+	c.strokeStyle = "#091522";
+	for (const road of roadLines()) {
+		c.lineWidth = (full ? (road.width >= 9 ? 6 : 4.5) : 16) / scale;
+		c.stroke(road.line);
+	}
 	for (const road of roadLines()) {
 		c.strokeStyle = full
 			? road.width >= 9
-				? "#90acb8"
-				: "#547586"
-			: "#508798";
-		c.lineWidth = (full ? (road.width >= 9 ? 2.6 : 1.65) : 10) / scale;
+				? "#b2d0db"
+				: "#779baa"
+			: "#6d9db3";
+		c.lineWidth = (full ? (road.width >= 9 ? 3.1 : 2.1) : 11) / scale;
 		c.stroke(road.line);
 	}
 	function path(pts: Point[], color: string, width: number, from = 0) {
@@ -204,10 +210,12 @@ export function drawMap(p: Driver, r: Race | null, now: number) {
 			atlas.nav = navigate(p.x, p.z, atlas.destination);
 			atlas.last = now;
 		}
-		path(atlas.nav, "#ffde77", full ? 3 : 5);
+		path(atlas.nav, "#422a0b", full ? 7 : 12);
+		path(atlas.nav, "#ffde77", full ? 4 : 7);
 	}
 	if (r) {
-		path(r.line, routeColor, full ? 3.4 : 5, Math.max(0, (r.next - 1) * 10));
+		path(r.line, "#022839", full ? 8 : 13, Math.max(0, (r.next - 1) * 10));
+		path(r.line, routeColor, full ? 4 : 7, Math.max(0, (r.next - 1) * 10));
 		if (r.hunt) {
 			for (let i = r.next; i < r.path.length; i++) {
 				const zone = r.zones[i];
@@ -232,8 +240,8 @@ export function drawMap(p: Driver, r: Race | null, now: number) {
 	}
 	if (full && !r && atlas.selected < events.length) {
 		const route = events[atlas.selected].line;
-		path(route, "#0d303e", 6);
-		path(route, routeColor, 3);
+		path(route, "#052937", 8);
+		path(route, routeColor, 4);
 		for (
 			let i = 12;
 			i < route.length - 10;
@@ -276,9 +284,18 @@ export function drawMap(p: Driver, r: Race | null, now: number) {
 	c.rotate(p.a);
 	c.scale(1 / scale, 1 / scale);
 	c.fillStyle = "#fbffff";
-	c.strokeStyle = "#0a363b";
+	c.strokeStyle = "#06111a";
 	c.lineWidth = 2.2;
-	const radius = full ? 8 : 15;
+	const radius = full ? 10 : 17;
+	c.beginPath();
+	c.arc(0, 0, radius * 1.4, 0, Math.PI * 2);
+	c.fillStyle = "#03202ed9";
+	c.fill();
+	c.strokeStyle = "#65efed";
+	c.lineWidth = 2;
+	c.stroke();
+	c.fillStyle = "#fff";
+	c.strokeStyle = "#06111a";
 	c.beginPath();
 	c.moveTo(0, -radius);
 	c.lineTo(-radius * 0.64, radius * 0.74);

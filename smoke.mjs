@@ -55,6 +55,7 @@ try {
 	await page.keyboard.up("w");
 	await shot("pulseDrive");
 	await page.keyboard.press("Escape");
+	page.once("dialog", (dialog) => dialog.accept());
 	await click("Main menu");
 	await click("MANHUNT");
 	await shot("hunter");
@@ -108,7 +109,9 @@ try {
 		["underground", "Underground"],
 	]) {
 		await click("World map");
-		await page.getByLabel("Destination").selectOption({ label: name + " garage" });
+		await page
+			.getByLabel("Destination")
+			.selectOption({ label: name + " garage" });
 		await click("Fast travel");
 		await shot(district);
 		await page.keyboard.press("Escape");

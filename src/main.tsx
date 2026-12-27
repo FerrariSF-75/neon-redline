@@ -1,3 +1,5 @@
+import { ArenaMap, ArenaHud } from "./ArenaMap";
+import { activities } from "./arena";
 import {
 	daily,
 	leaderboard,
@@ -10,8 +12,8 @@ import {
 import { dailyCourse } from "./dailyCourse";
 import { nextRoute, loops } from "./pursuit";
 import { CareerHub } from "./CareerHub";
-import { prepare, settle, repairCost, stages, type Stage } from "./career";
-import { campaign, switchProfile } from "./save";
+import { prepare, settle, stages, type Stage } from "./career";
+import { campaign, switchProfile, toggleStability } from "./save";
 import { traffic } from "./traffic";
 import { trails } from "./trails";
 import { motor } from "./motor";
@@ -24,7 +26,7 @@ import { atlas } from "./map";
 import { AtlasChart } from "./AtlasChart";
 import { landmarkSites } from "./cityLayout";
 import { nitrousThreshold, criticalHP } from "./drive";
-import { modes, multipliers, heatNames, end } from "./race";
+import { modes, multipliers, heatNames, pursuitDuration, end } from "./race";
 import { roadEnvelope, wheelHeights } from "./curbs";
 import { nodes, height, district, districts, route } from "./roads";
 import { createRoot } from "react-dom/client";
@@ -32,6 +34,7 @@ import { create } from "zustand";
 import "@fontsource/orbitron/latin-900.css";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "./style.css";
+import "./lab.css";
 import { course } from "./course";
 import { begin, events, update, type Race } from "./race";
 import {
@@ -56,6 +59,12 @@ if (!document.createElement("canvas").getContext("webgl2")) {
 const { choose, stream, render, renderer, scene, camera, city, bay } = world();
 const useUI = create(() => ({ page: "home" }));
 const go = (page: string) => {
+	// Damage belongs to the current run. Pause, map and photo preserve it.
+	if (["result", "home", "career", "garage"].includes(page)) {
+		Object.assign(p, undamaged(), { hp: 100, hit: 0 });
+		prev = { ...p };
+		fragments.clear();
+	}
 	if (useUI.getState().page === "drive") persist();
 	useUI.setState({ page });
 };
@@ -179,7 +188,6 @@ function finish() {
 			});
 		return;
 	}
-	save.integrity = save.vehicleHP[save.car] = p.hp;
 	const report = campaign && mission ? settle(save, mission, race) : "";
 	cue(race.won ? 880 : 180, 0.6);
 	const bonus = campaign && mission?.night && race.won ? 400 : 0;
@@ -201,7 +209,23 @@ function abandon() {
 	else go("home");
 }
 
-function reset() {
+function startAttack() {
+	reset(true);
+	go("drive");
+}
+function stageArea(i: number) {
+	if (!lab || lab.arena.remaining) return;
+	const [x, z, yaw] = activities[i].start;
+	const { points, best } = p;
+	p = Object.assign(spawn(x, z), { a: yaw, points, best });
+	prev = { ...p };
+	heading = yaw;
+	acc = 0;
+	trail.clear();
+	lab.arena.stage(i);
+	go("drive");
+}
+function reset(timed = false) {
 	curbHeight = curbPitch = curbRoll = 0;
 	fragments.clear();
 	trail.clear();
@@ -222,7 +246,7 @@ function reset() {
 	if (!training) Object.assign(p, damage);
 	renderedParts = p.parts;
 	if (training) {
-		lab?.reset();
+		lab?.reset(timed);
 		p.hp = 100;
 	} else if (next) p.a = Math.atan2(next[0] - x, z - next[1]);
 	if (!race && !training) {
@@ -248,10 +272,6 @@ function start(id = -1) {
 	}
 	if (engine.context.state === "suspended") void engine.context.resume();
 	heat = Math.min(heat, save.heat + 1);
-	if ((id >= 16 || (campaign && id >= 0)) && save.integrity < 1) {
-		garageMenu();
-		return;
-	}
 	const story = campaign && mission && id >= 0 ? mission : undefined;
 	race =
 		id === -3
@@ -270,8 +290,6 @@ function start(id = -1) {
 					);
 	if (race && story) prepare(race, story, save);
 	p = spawn();
-	p.hp = race?.daily ? 100 : save.integrity;
-	p.parts = training || race?.daily ? 0 : save.brokenParts[save.car];
 	fromHome = false;
 	reset();
 	go("drive");
@@ -292,16 +310,27 @@ function near() {
 }
 
 window.onkeydown = (e) => {
+	if (e.code === "Space" && useUI.getState().page === "drive")
+		e.preventDefault();
+	if (e.code === "Backspace") {
+		if (
+			e.target instanceof HTMLInputElement ||
+			e.target instanceof HTMLTextAreaElement
+		)
+			return;
+		e.preventDefault();
+	}
+	const key = e.code === "Backspace" ? "Escape" : e.code;
 	k[alias[e.code] || e.code] = true;
 	if (e.repeat) return;
 	const { page } = useUI.getState();
-	if (page === "drive" && training && e.code === "Escape") {
+	if (training && (page === "drive" || page === "score") && key === "Escape") {
 		training = false;
 		go("garage");
 		return;
 	}
 	if (
-		e.code === "Escape" &&
+		key === "Escape" &&
 		campaign &&
 		!["drive", "pause", "map", "photo"].includes(page)
 	) {
@@ -309,19 +338,20 @@ window.onkeydown = (e) => {
 		else hub();
 		return;
 	}
-	if (e.code === "Escape" && page !== "map" && page !== "photo")
+	if (key === "Escape" && page !== "map" && page !== "photo")
 		go(page === "drive" ? "pause" : page === "pause" ? "drive" : "home");
 	if (page === "map") {
-		if (e.code !== "KeyM" && e.code !== "Escape") return;
-		go(fromHome ? "home" : "drive");
+		if (key !== "KeyM" && key !== "Escape") return;
+		go(fromHome && !training ? "home" : "drive");
 		return;
 	}
 	if (page === "photo") {
 		go("drive");
 		return;
 	}
+	if (page === "score" && key === "KeyT") startAttack();
 	if (page !== "drive") return;
-	if (e.code === "KeyF" && !race && !training) {
+	if (key === "KeyF" && !race && !training) {
 		if (visit()) {
 			garageMenu();
 		} else if (near() >= 16) {
@@ -330,15 +360,23 @@ window.onkeydown = (e) => {
 			go("MANHUNT");
 		} else if (near() >= 0) start(near());
 	}
-	if (!training && e.code === "KeyM") {
+	if (key === "KeyM") {
 		go("map");
 	}
-	if (e.code === "KeyP") go("photo");
-	if (e.code === "KeyR") {
-		if (race?.daily) restart();
-		else reset();
+	if (training && key === "KeyT") startAttack();
+	if (key === "KeyG") {
+		toggleStability();
+		useUI.setState({ page });
 	}
-	if (e.code === "KeyC") view = (view + 1) % 3;
+	if (key === "KeyP") go("photo");
+	if (key === "KeyR") {
+		if (race?.daily) restart();
+		else {
+			reset(!!lab?.arena.remaining && training);
+			if (training) useUI.setState({ page });
+		}
+	}
+	if (key === "KeyC") view = (view + 1) % 3;
 };
 window.onkeyup = (e) => {
 	k[alias[e.code] || e.code] = false;
@@ -403,9 +441,7 @@ function frame(now: number) {
 
 	if (menu) {
 		(scene.fog as T.FogExp2).color.set("#412355");
-		active.fit(save.brokenParts[id]);
-		active.deform(0, 0, 0, 0);
-		active.body.scale.z = 1;
+		active.fit(0);
 		active.body.rotation.set(0, 0, 0);
 		active.body.position.y = 0;
 		g.rotation.x = 0;
@@ -447,23 +483,31 @@ function frame(now: number) {
 						[1, 1.13, 0.86, 0.95, 1.06, 0.94][id],
 						training ? boundary : roadEnvelope,
 						id,
-						training ? 0 : race?.daily ? 1 : save.difficulty,
+						!race ? 0 : race.daily ? 1 : save.difficulty,
 						!training && !race?.daily && rain,
 						!!save.assist,
 						!!race?.hunt,
 						save.driftMode,
 						race?.daily ? 0 : training ? preview : save.handling[id],
 					);
-				if (!training && !race?.daily) flow.tick(p, race, save.difficulty);
+				if (!training && !race?.daily)
+					flow.tick(p, race, race ? save.difficulty : 0);
 				if (p.phase === "Sustained" && prev.phase !== "Sustained")
 					cue(620, 0.16);
 				trail.tick(p, step, training);
 				if (p.hit && !prev.hit) cue(95, 0.28);
-				if (training) lab?.tick(p, step);
-				else if (!race?.daily) {
+				if (training && lab) {
+					if (lab.tick(p, step)) {
+						cue(920);
+						useUI.setState({ page });
+					}
+					if (lab.arena.result !== null) {
+						save.arenaBest = Math.max(save.arenaBest, lab.arena.result);
+						go("score");
+						break;
+					}
+				} else if (!race?.daily) {
 					save.meters[id] += Math.abs(p.v) * step;
-					save.brokenParts[id] = p.parts;
-					save.integrity = save.vehicleHP[save.car] = p.hp;
 					save.chain = Math.max(save.chain, p.best);
 				}
 				if (race) {
@@ -473,15 +517,10 @@ function frame(now: number) {
 					update(race, p, step, (absent) =>
 						flow.tick(absent, race, save.difficulty),
 					);
-					if (!race.daily) {
-						save.brokenParts[id] = p.parts;
-						save.integrity = save.vehicleHP[id] = p.hp;
-					}
 					if (race.daily) recordDaily(p, race);
 					if (race.fieldHits > oldHits) {
 						cue(126, 0.54);
 						cue(64, 0.46);
-						save.integrity = save.vehicleHP[save.car] = p.hp;
 					} else if (race.tokens > oldTokens) cue(1020);
 					else if (previousGate !== race.next && race.hunt) cue(160);
 
@@ -533,7 +572,6 @@ function frame(now: number) {
 		renderedParts = p.parts;
 		active.glow.intensity =
 			(k.KeyS || p.boost ? 12 : 3) * (p.hp < 40 ? 0.28 : 1);
-		active.deform(p.frontDent, p.rearDent, p.leftDent, p.rightDent);
 		heading += (a - pose.slip * 0.86 - heading) * (1 - Math.exp(-dt * 10));
 		const dir = view === 2 ? a : heading;
 		const behind =
@@ -617,13 +655,13 @@ function frame(now: number) {
 			stamp = now;
 		}
 		const hint = document.getElementById("hint");
-		if (hint && !race)
+		if (hint && !race && !training)
 			hint.textContent = visit()
-				? "F · Garage / repair"
+				? "F · Garage"
 				: near() >= 0
 					? "F · Start " + events[near()].name
-					: "WASD Drive　 Space Drift　 Shift Boost　 C Camera　 M Map　 P Photo　 R Reset　 Esc Pause";
-		if (hint && !race && atlas.destination >= 0) {
+					: "WASD Drive　 Space Drift　 Shift Boost　 C Camera　 M Map　 P Photo　 R Reset　 ⌫ Pause";
+		if (hint && !race && !training && atlas.destination >= 0) {
 			const [tx, tz] = nodes[atlas.destination],
 				distance = Math.hypot(tx - p.x, tz - p.z);
 			if (distance < 20) atlas.destination = -1;
@@ -633,7 +671,8 @@ function frame(now: number) {
 					Math.round(distance) +
 					" m direct　 /　 Follow yellow line";
 		}
-		if (training) lab?.draw(pose, save.driftMode, preview);
+		if (training && page === "drive")
+			lab?.draw(pose, save.driftMode, preview, camera, save.reduced ? 0 : now);
 		const hud = document.getElementById("speed");
 		if (hud)
 			hud.textContent =
@@ -686,9 +725,17 @@ function App() {
 			redraw();
 		},
 	);
-	const selectedHP =
-		selected === save.car ? save.integrity : save.vehicleHP[selected];
-	const selectedRepair = repairCost(save, selected);
+	if (page === "map" && training && lab)
+		return (
+			<ArenaMap
+				arena={lab.arena}
+				p={p}
+				close={() => go("drive")}
+				stage={stageArea}
+				attack={startAttack}
+				best={save.arenaBest}
+			/>
+		);
 	const explored = save.visited.filter(Boolean).length;
 	const record = (i: number) =>
 		save.best[i]
@@ -887,8 +934,23 @@ function App() {
 					</>
 				)}
 				{stats && <div id="perf" />}
-				<canvas id="map" width="320" height="320" className={page} />
+				{training && lab ? (
+					<ArenaHud arena={lab.arena} open={() => go("map")} />
+				) : (
+					<canvas id="map" width="320" height="320" className={page} />
+				)}
 				<strong id="speed" />
+				<button
+					type="button"
+					className="stability"
+					aria-pressed={!!save.assist}
+					onClick={() => {
+						toggleStability();
+						useUI.setState({ page });
+					}}
+				>
+					<kbd>G</kbd> Stability {save.assist ? "on" : "off"}
+				</button>
 				<div id="slide" hidden>
 					<div />
 					<i />
@@ -928,7 +990,6 @@ function App() {
 						launch={launch}
 						open={go}
 						garage={garageMenu}
-						leave={() => changeMode(false)}
 						refresh={redraw}
 					/>
 				) : page === "home" ? (
@@ -1060,7 +1121,7 @@ function App() {
 							redraw();
 						})}
 						<p>
-							Survive the timer · Collect rings
+							Survive {pursuitDuration(heat)} s · Collect rings
 							<br />
 							Boxed in raises capture · Red adds 35%
 							<br />M · All checkpoints
@@ -1068,18 +1129,33 @@ function App() {
 						{back}
 					</>
 				)}
+				{page === "score" && (
+					<>
+						<p>60 s score attack</p>
+						<h2>{lab?.arena.result?.toLocaleString()} pts</h2>
+						<p>Personal best　{save.arenaBest.toLocaleString()} pts</p>
+						{button("Run again　 T", startAttack)}
+						{button("Freestyle", () => start(-2))}
+						{button("Garage", () => {
+							training = false;
+							garageMenu();
+						})}
+					</>
+				)}
 				{page === "pause" && (
 					<>
 						{button("Resume", () => go("drive"))}
 						{button("Restart", restart)}
-						{button(
-							race?.hunt
-								? "Abandon"
+						{training
+							? button("Garage", () => {
+									training = false;
+									garageMenu();
+								})
+							: race?.hunt
+								? button("Abandon", abandon)
 								: campaign
-									? "Return to career"
-									: "Main menu",
-							abandon,
-						)}
+									? button("Return to career", abandon)
+									: null}
 					</>
 				)}
 				{page === "result" && (
@@ -1178,29 +1254,6 @@ function App() {
 							},
 							!owned || level >= 3 || save.credits < 600,
 						)}
-						{button(
-							campaign
-								? save.credits < selectedRepair && selectedHP < 45
-									? "Tow to 45 HP · Free"
-									: "Repair · " + selectedRepair + " CR"
-								: "Repair · " + Math.floor(selectedHP) + "%",
-							() => {
-								const tow = campaign && save.credits < selectedRepair;
-								if (!tow) {
-									if (campaign) save.credits -= selectedRepair;
-									save.brokenParts[selected] = 0;
-								}
-								save.vehicleHP[selected] = tow ? 45 : 100;
-								if (selected === save.car) {
-									save.integrity = p.hp = save.vehicleHP[selected];
-									if (!tow) Object.assign(p, undamaged());
-								}
-								redraw();
-							},
-							!owned ||
-								selectedRepair === 0 ||
-								(campaign && selectedHP >= 45 && save.credits < selectedRepair),
-						)}
 						<p>Drag to rotate</p>
 						{back}
 					</>
@@ -1220,10 +1273,13 @@ function App() {
 						})}
 						{difficulty}
 						{driftButton}
-						{button("Steering assist · " + (save.assist ? "On" : "Off"), () => {
-							save.assist = 1 - save.assist;
-							redraw();
-						})}
+						{button(
+							"Stability assist · " + (save.assist ? "On" : "Off"),
+							() => {
+								toggleStability();
+								redraw();
+							},
+						)}
 						{button("Reduced motion · " + (save.reduced ? "On" : "Off"), () => {
 							save.reduced = 1 - save.reduced;
 							redraw();
@@ -1285,4 +1341,33 @@ function App() {
 		</main>
 	);
 }
-createRoot(document.getElementById("root")!).render(<App />);
+function MainMenu() {
+	const { page } = useUI();
+	if (page === "home") return null;
+	function leave() {
+		const live = ["drive", "pause", "map", "photo"].includes(page);
+		if (
+			live &&
+			((race && !race.done) || training) &&
+			!window.confirm("Leave this run and return to the main menu?")
+		)
+			return;
+		if (live && race?.hunt && !race.done) abandon();
+		race = null;
+		training = false;
+		mission = undefined;
+		if (campaign) changeMode(false);
+		else go("home");
+	}
+	return (
+		<button type="button" className="main-menu" onClick={leave}>
+			Main menu
+		</button>
+	);
+}
+createRoot(document.getElementById("root")!).render(
+	<>
+		<App />
+		<MainMenu />
+	</>,
+);

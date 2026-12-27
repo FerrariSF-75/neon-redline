@@ -42,6 +42,7 @@ const fresh = () => ({
 	earned: 0,
 	drift: 0,
 	chain: 0,
+	arenaBest: 0,
 	handling: cars.map(() => 0),
 	driftMode: 1,
 	meters: cars.map(() => 0),
@@ -108,6 +109,7 @@ export function parse(raw: string) {
 		!data.owned.includes(data.car) ||
 		data.paint.some((n: number) => !colors[n]) ||
 		data.engine.some((n: number) => n > 3) ||
+		![0, 1].includes(data.assist) ||
 		data.volume > 100 ||
 		!Number.isInteger(data.quality) ||
 		data.quality > 2 ||
@@ -115,7 +117,10 @@ export function parse(raw: string) {
 		data.difficulty > 2
 	)
 		throw Error("Invalid values");
-	data.vehicleHP[data.car] = data.integrity;
+	// Keep the legacy backup format, but never carry damage into a new run.
+	data.integrity = 100;
+	data.vehicleHP.fill(100);
+	data.brokenParts.fill(0);
 	return data as ReturnType<typeof fresh>;
 }
 export type Profile = ReturnType<typeof fresh>;
@@ -127,8 +132,6 @@ function load(career = false) {
 		if (career)
 			return {
 				...fresh(),
-				integrity: 82,
-				vehicleHP: cars.map((_, i) => (i === 0 ? 82 : 100)),
 				credits: 350,
 				visited: [1, 0, 0, 0, 0, 0],
 				difficulty: 0.8,
@@ -141,9 +144,11 @@ const arcade = load(),
 export let save = arcade;
 export let campaign = false;
 export function equip(id: number) {
-	save.vehicleHP[save.car] = save.integrity;
 	save.car = id;
-	save.integrity = save.vehicleHP[id];
+}
+export function toggleStability() {
+	arcade.assist = story.assist = 1 - save.assist;
+	persist();
 }
 export function switchProfile(active: boolean) {
 	persist();

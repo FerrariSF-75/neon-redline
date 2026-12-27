@@ -3,6 +3,7 @@ import { zoneBonus } from "./drift";
 import { checkCurb, curbState } from "./curbs";
 import { spawn, step, type Driver } from "./drive";
 import { route, dist, nearest, type Point } from "./roads";
+export const pursuitDuration = (heat: number) => 60 + heat * 10;
 export const barrierPenalty = 35;
 export const rivals = ["Juno", "Rook", "Nyx"];
 export const modes = ["Rookie", "Street", "Pro", "Elite", "Nightmare"];
@@ -96,6 +97,10 @@ export function begin(
 			desiredLane: [-3.6, 3.6, 6.5][i] ?? 0,
 			commit: 0,
 			contactTime: 0,
+			reserve: 0,
+			mergeTime: 0,
+			burst: 0,
+			burstDelay: 0,
 			trackedSpeed: null as number | null,
 			lane: hunt ? [-3.5, 3.5, 6.5, -6.5, 0][i] : [-3.6, 3.6, 6.5][i],
 			pace:
@@ -112,7 +117,7 @@ export function begin(
 		heat,
 		hard,
 		hunt,
-		limit: hunt ? 36 + heat * 7 : e.limit / difficulty,
+		limit: hunt ? pursuitDuration(heat) : e.limit / difficulty,
 		time: -3,
 		curb: curbState(),
 		next: 1,
@@ -125,11 +130,14 @@ export function begin(
 		knockouts: 0,
 		capture: 0,
 		fieldHits: 0,
+		calls: 0,
+		nextCall: 8,
+		radio: 0,
 		warning: 0,
 		daily: false,
 		shuffled: !!course,
 		tokens: 0,
-		required: hunt ? 7 + heat + level + (hard ? 2 : 0) : 0,
+		required: hunt ? 12 + heat + level + (hard ? 2 : 0) : 0,
 		boxed: false,
 		boxedSeconds: 0,
 		pressure: 0,
@@ -164,6 +172,14 @@ export function point(path: Point[], s: number, lane = 0) {
 }
 export function rival(r: Race, i: number) {
 	const b = r.bots[i];
+	if (b.reserve) {
+		const length = r.path.length - 1;
+		const pos = roadPoint(r, (b.s + length) % length, b.lane);
+		if (b.mergeTime > 0.62 && b.mergeTime < 2.3)
+			pos.a -=
+				b.reserve * 0.18 * Math.sin(((b.mergeTime - 0.62) * Math.PI) / 1.68);
+		return pos;
+	}
 	return roadPoint(r, b.s, b.lane);
 }
 // Checkpoints are roughly 60 m apart. Use the intermediate asphalt samples
@@ -222,19 +238,28 @@ function pursue(r: Race, p: Driver, i: number, dt: number, surge: boolean) {
 	b.trackedSpeed +=
 		(Math.max(0, p.v) - b.trackedSpeed) * (1 - Math.exp(-dt / reaction));
 	const straight =
-		53 + r.heat * 2 + r.level * 1.55 + (r.hard ? 3 : 0) - i * 0.75;
+		57 + r.heat * 2 + r.level * 1.55 + (r.hard ? 3 : 0) - i * 0.75;
 	const future = roadPoint(
 		r,
 		Math.min(r.path.length - 1, b.s + 0.35 + b.v * 0.009),
 	);
 	const turn = 1 - Math.cos(future.a - pos.a);
-	const corner = Math.max(21 + r.heat, straight / (1 + 2.25 * turn));
+	// Short staggered runs close a lead on open streets. A bend or
+	// catching the player ends a burst, with a cooldown before the next.
+	b.burstDelay = Math.max(0, b.burstDelay - dt);
+	if (!b.burstDelay && surge && ahead > 28 && turn < 0.025 && r.time > 5) {
+		b.burst = 1.8;
+		b.burstDelay = 8.5 + i * 0.55;
+	}
+	b.burst = turn > 0.055 || ahead < 16 ? 0 : Math.max(0, b.burst - dt);
+	const extra = b.burst ? 11 : 0;
+	const corner = Math.max(21 + r.heat, (straight + extra) / (1 + 2.25 * turn));
 	const closing = Math.min(
-		7 + r.heat * 0.65 + r.level * 0.4,
+		8 + r.heat * 0.65 + r.level * 0.4 + extra,
 		(ahead - spacing) * 0.91,
 	);
 	const target = Math.min(corner, Math.max(0, b.trackedSpeed + closing));
-	const thrust = 15 + r.heat * 0.95 + r.level * 0.55;
+	const thrust = 15 + extra + r.heat * 0.95 + r.level * 0.55;
 	b.v += Math.max(-36 * dt, Math.min(thrust * dt, target - b.v));
 	b.contactTime = Math.max(0, b.contactTime - dt);
 }
@@ -261,7 +286,7 @@ function director(r: Race, p: Driver, dt: number, surge: boolean) {
 	}
 	r.boxed = left && right;
 	r.boxedSeconds = r.boxed ? Math.min(3, r.boxedSeconds + dt) : 0;
-	r.pressure = (surge ? 1 : 0.41) * (1 + t / 100) * (r.hard ? 1.25 : 1);
+	r.pressure = (surge ? 1 : 0.41) * (1 + t / 135) * (r.hard ? 1.25 : 1);
 	r.stale += dt;
 	const drone = h >= 3 && surge && Math.sin(t * 1.7 + r.phase) > 0.35;
 	// A close patrol keeps applying pressure between surges. Use only
@@ -289,7 +314,7 @@ function director(r: Race, p: Driver, dt: number, surge: boolean) {
 				dt *
 					((risk + closeRate - 0.6) * (0.85 + level * 0.095) +
 						0.17 * h -
-						2.2 * breakaway),
+						(p.boost ? 4.2 : 1.95) * breakaway),
 		),
 	);
 	r.unbanked = Math.floor(
@@ -303,6 +328,69 @@ function director(r: Race, p: Driver, dt: number, surge: boolean) {
 	else if (t >= r.limit)
 		end(r, r.tokens >= r.required ? "Escaped" : "Time expired");
 }
+// A reserve unit waits on the shoulder several checkpoints up the road.
+// Reuse the regular bot list for radar, lights, contact and capture.
+function dispatch(r: Race, p: Driver, dt: number) {
+	r.radio = Math.max(0, r.radio - dt);
+	const last = r.bots.at(-1);
+	if (last?.reserve) {
+		const pos = rival(r, r.bots.length - 1);
+		if (
+			(r.progress - last.s > 1.7 || last.s - r.progress > 6) &&
+			Math.hypot(p.x - pos.x, p.z - pos.z) > 84
+		) {
+			r.bots.pop();
+		}
+		return;
+	}
+	if (r.time < r.nextCall || p.v < 14 || !last) return;
+	const side = (r.calls + Math.floor(r.phase)) % 2 ? 1 : -1;
+	const s = r.progress + 3.4;
+	const pos = roadPoint(r, s % (r.path.length - 1), side * 7.7);
+	if (Math.hypot(p.x - pos.x, p.z - pos.z) < 120) return;
+	r.calls++;
+	r.bots.push({
+		...last,
+		slot: r.bots.length,
+		body: spawn(),
+		reserve: side,
+		mergeTime: 0,
+		contactTime: 0,
+		s,
+		lane: side * 7.7,
+		v: 0,
+		trackedSpeed: null,
+		burst: 0,
+		burstDelay: 0,
+	});
+	r.nextCall =
+		r.time + 17 - r.heat * 1.45 + Math.sin(r.calls * 3.73 + r.phase) * 1.8;
+}
+function intercept(r: Race, p: Driver, i: number, dt: number) {
+	const b = r.bots[i],
+		side = b.reserve;
+	const gap = (b.s - r.progress) * 60;
+	b.contactTime = Math.max(0, b.contactTime - dt);
+	if (!b.mergeTime) {
+		if (gap > Math.max(96, Math.min(154, p.v * 2.45))) return;
+		r.radio = 2.2;
+	}
+	b.mergeTime += dt;
+	const move = b.mergeTime - 0.62;
+	if (move <= 0) return;
+	// Commit to one lane. Leave the other side open, even if the player changes lanes.
+	const end = move > 6.2;
+	const lane = side * (end ? 6.8 : r.calls % 2 ? 3.5 : 1.2);
+	const speed = end
+		? 16
+		: Math.min(56 + r.heat, Math.max(23, p.v + Math.min(6, -gap * 0.32)));
+	b.v += Math.max(-12 * dt, Math.min(18 * dt, speed - b.v));
+	const steer = Math.max(-4, Math.min(4, (lane - b.lane) * 1.85));
+	if (!b.contactTime) b.lane += steer * dt;
+	b.s +=
+		(b.v * dt) /
+		r.legLengths[Math.floor(b.s + r.path.length - 1) % (r.path.length - 1)];
+}
 function advanceField(
 	r: Race,
 	p: Driver,
@@ -310,9 +398,14 @@ function advanceField(
 	segment: number,
 	clock: number,
 ) {
+	if (r.hunt) dispatch(r, p, dt);
 	const surge = r.hunt && Math.sin(r.time * 0.67 + r.phase) > -0.35;
 	for (const [i, b] of r.bots.entries()) {
 		const index = Math.max(0, Math.min(r.path.length - 2, Math.floor(b.s)));
+		if (b.reserve) {
+			intercept(r, p, i, dt);
+			continue;
+		}
 		if (r.hunt) {
 			pursue(r, p, i, dt, surge);
 			b.s = Math.min(r.path.length - 1, b.s + (dt * b.v) / r.legLengths[index]);
@@ -423,10 +516,13 @@ export function update(
 
 		if (!zone.hazard && hit) {
 			r.tokens++;
-			p.hp = Math.min(100, p.hp + 5);
+			p.hp = Math.min(100, p.hp + 5 + Math.max(0, r.heat - 3) * 1.5);
 			r.capture = Math.max(
 				0,
-				r.capture - (zone.repair ? 17 : 3.1 + r.heat * 2.6) - (r.heat - 1) * 2,
+				r.capture -
+					(zone.repair ? 17 : 2.55 + r.heat * 2.6) -
+					(r.heat - 1) * 2.6 -
+					Math.max(0, r.heat - 3) * 2,
 			);
 			if (zone.repair) {
 				Object.assign(p, undamaged());

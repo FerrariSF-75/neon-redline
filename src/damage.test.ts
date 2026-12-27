@@ -56,7 +56,7 @@ test("all six models keep their tire and rim mesh inside the fender at both stee
 	canvas();
 	for (let id = 0; id < 6; id++) {
 		const vehicle = car(id);
-		for (const steer of [-1, 0, 1]) {
+		for (const steer of [-1, -0.22, -0.1, 0, 0.1, 0.22, 1]) {
 			vehicle.fit(0, steer, 9);
 			vehicle.g.updateWorldMatrix(true, true);
 			for (const wheel of vehicle.wheels) {
@@ -64,6 +64,12 @@ test("all six models keep their tire and rim mesh inside the fender at both stee
 				expect(Math.max(Math.abs(box.min.x), Math.abs(box.max.x))).toBeLessThan(
 					1.125,
 				);
+				if (steer === 0) {
+					const tire = new T.Box3().setFromObject(wheel.children[0], true);
+					expect(
+						Math.max(Math.abs(tire.min.x), Math.abs(tire.max.x)),
+					).toBeGreaterThan(1.09);
+				}
 				expect(box.min.y).toBeGreaterThan(-0.002);
 			}
 		}
@@ -98,11 +104,24 @@ test("detached bumper inherits motion and leaves the scene after settling", () =
 	expect(scene.children).toHaveLength(0);
 });
 
-test("old saves preserve equipped HP and new saves preserve model-specific components", () => {
-	const old = parse(JSON.stringify({ car: 1, owned: [0, 1], integrity: 61 }));
-	expect(old.vehicleHP).toEqual([100, 61, 100, 100, 100, 100]);
+test("older profiles get all cars repaired without changing credits or progress", () => {
+	const old = parse("{}");
+	old.owned = [0, 1];
+	old.car = 1;
+	old.stage = 4;
+	old.credits = 13;
+	old.integrity = 0;
+	old.vehicleHP[0] = 20;
+	old.vehicleHP[1] = 0;
+	old.brokenParts[0] = rightLamp;
 	old.brokenParts[1] = rightLamp | struts[2];
-	expect(parse(JSON.stringify(old)).brokenParts).toEqual([0, 72, 0, 0, 0, 0]);
+	const repaired = parse(JSON.stringify(old));
+	expect(repaired).toEqual({
+		...old,
+		integrity: 100,
+		vehicleHP: old.vehicleHP.map(() => 100),
+		brokenParts: old.brokenParts.map(() => 0),
+	});
 	old.brokenParts[1] = 1024;
 	expect(() => parse(JSON.stringify(old))).toThrow();
 });

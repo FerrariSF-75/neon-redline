@@ -1,16 +1,20 @@
 import * as T from "three";
 import { box, flat } from "./car";
 import type { Driver } from "./drive";
-import { zoneBonus, assists, setups } from "./drift";
+import { assists, setups } from "./drift";
+import {
+	activities,
+	arenaChallenges,
+	clearColor,
+	coursePath,
+	gates,
+	sweepLine,
+} from "./arena";
 export const boundary = (x: number, z: number) => ({
 	x: Math.max(-201, Math.min(201, x)),
 	z: Math.max(-201, Math.min(201, z)),
 	width: 14,
 });
-const zones = [
-	[-89, -66, 58],
-	[91, 60, 67],
-];
 export function practice(scene: T.Scene) {
 	const group = new T.Group();
 	scene.add(group);
@@ -27,15 +31,7 @@ export function practice(scene: T.Scene) {
 		c.fillRect(i, -220, 0.1, 440);
 	}
 	c.lineJoin = "round";
-	const track = new Path2D();
-	track.moveTo(0, 184);
-	track.bezierCurveTo(224, 184, 218, 82, 174, -80);
-	track.bezierCurveTo(137, -210, -75, -234, -171, -130);
-	track.bezierCurveTo(-222, -63, -192, 90, -156, 134);
-	track.lineTo(-88, 67);
-	track.lineTo(-40, 143);
-	track.bezierCurveTo(25, 160, 43, 55, -14, 21);
-	track.bezierCurveTo(-80, -23, 80, -56, 38, -146);
+	const track = new Path2D(coursePath);
 	for (const [color, w] of [
 		["#00e5ff", 24],
 		["#171b27", 23],
@@ -73,64 +69,212 @@ export function practice(scene: T.Scene) {
 			box(group, light, i, h, s * 230, 33, 0.6, 20);
 		}
 	}
-	const rings = ringChallenge();
-	function repaint() {
-		for (const [i, [x, z, r]] of zones.entries()) {
-			const cleared = rings.done.has(i);
-			c.strokeStyle = cleared ? "#56ffbd" : "#ff387d";
-			for (const radius of [r - 11, r + 11]) {
-				c.beginPath();
-				c.arc(x, z, radius, 0, Math.PI * 2);
-				c.lineWidth = 0.85;
-				c.stroke();
+	const arena = arenaChallenges();
+	const base = document.createElement("canvas");
+	base.width = base.height = canvas.width;
+	base.getContext("2d")!.drawImage(canvas, 0, 0);
+	const gateLamps = gates.map(([x, z]) => {
+		const m = flat("#ffbc50");
+		for (const side of [-1, 1]) {
+			box(group, m, x + side * 14, 3.4, z, 0.52, 6.8, 0.52);
+			box(group, m, x + side * 11.8, 6.8, z, 4.9, 0.48, 0.5);
+		}
+		return m;
+	});
+	const posts = flat("#68768d");
+	const white = flat("#ddffff");
+	for (let i = -180; i <= 180; i += 90)
+		for (const side of [-1, 1]) {
+			for (const [x, z] of [
+				[i, side * 216],
+				[side * 216, i],
+			]) {
+				box(group, posts, x, 10, z, 0.45, 20, 0.45);
+				box(group, white, x, 20, z, x === i ? 9 : 0.8, 1.3, x === i ? 0.8 : 9);
 			}
-			c.fillStyle = "#252837";
-			c.fillRect(x - 37, z - 9, 74, 13);
-			c.fillStyle = c.strokeStyle;
+		}
+	function repaint() {
+		c.drawImage(base, -220, -220, 440, 440);
+		for (const [i, a] of activities.entries()) {
+			const done = arena.done.has(i);
+			const color = done ? clearColor : a.color;
+			c.strokeStyle = color;
+			c.fillStyle = color + "24";
+			c.lineWidth = 1.05;
+			c.beginPath();
+			if (i === 2) {
+				for (const [x, z] of gates) c.lineTo(x, z);
+				c.setLineDash([3, 3]);
+				c.stroke();
+				c.setLineDash([]);
+				gates.forEach(([x, z], j) => {
+					c.fillRect(x - 14, z - 4, 28, 8);
+					c.strokeRect(x - 14, z - 4, 28, 8);
+					c.fillStyle = color;
+					c.fillText(String(j + 1), x, z + 2.6);
+					c.fillStyle = color + "24";
+				});
+			} else if (i === 4) {
+				for (const [x, z] of sweepLine) c.lineTo(x, z - a.r);
+				for (const [x, z] of [...sweepLine].reverse()) c.lineTo(x, z + a.r);
+				c.closePath();
+				c.fill();
+				c.stroke();
+			} else {
+				c.arc(a.x, a.z, i < 2 ? a.r + 11 : a.r, 0, Math.PI * 2);
+				if (i < 2) {
+					c.moveTo(a.x + a.r - 11, a.z);
+					c.arc(a.x, a.z, a.r - 11, 0, Math.PI * 2, true);
+				}
+				c.fill("evenodd");
+				c.stroke();
+				c.beginPath();
+				c.setLineDash([2, 2]);
+				c.lineWidth = 0.55;
+				c.arc(a.x, a.z, i < 2 ? a.r : a.r - 3, 0, Math.PI * 2);
+				c.stroke();
+				c.setLineDash([]);
+			}
+			if (i === 2) continue;
+			c.fillStyle = color;
 			c.textAlign = "center";
 			c.fillText(
-				(i ? "B" : "A") + (cleared ? "  //  CLEAR" : "  //  +500"),
-				x,
-				z,
+				a.letter + "  //  " + (done ? "CLEAR" : a.name.toUpperCase()),
+				a.x,
+				a.z + 2,
 			);
 		}
 		map.needsUpdate = true;
 	}
 	repaint();
+	const pin = new T.Vector3();
+	function markers(p: Driver, camera: T.Camera, now: number) {
+		camera.updateMatrixWorld();
+		const focus = arena.target(p);
+		const taken: number[][] = [];
+		for (const i of [focus, ...activities.keys()]) {
+			if (i < 0 || taken.some((v) => v[2] === i)) continue;
+			const el = document.getElementById("beacon-" + i);
+			if (!el) continue;
+			const a = activities[i];
+			const [x, z] = i === 2 ? gates[arena.gate] : [a.x, a.z];
+			const d = Math.hypot(p.x - x, p.z - z);
+			pin
+				.set(
+					x,
+					Math.min(23, 5 + d * 0.08) + 0.55 * Math.sin(now * 0.002 + i),
+					z,
+				)
+				.project(camera);
+			const left = ((pin.x + 1) * innerWidth) / 2;
+			let top = ((1 - pin.y) * innerHeight) / 2;
+			el.hidden =
+				pin.z > 1 ||
+				pin.z < 0 ||
+				d < 12 ||
+				left < 74 ||
+				left > innerWidth - 74 ||
+				top < 84 ||
+				top > innerHeight * 0.72;
+			if (el.hidden) continue;
+			if (
+				taken.some(
+					([x, y]) => Math.abs(left - x) < 149 && Math.abs(top - y) < 53,
+				)
+			)
+				top -= 58;
+			if (
+				top < 92 ||
+				taken.some(
+					([x, y]) => Math.abs(left - x) < 149 && Math.abs(top - y) < 53,
+				)
+			) {
+				el.hidden = true;
+				continue;
+			}
+			taken.push([left, top, i]);
+			el.style.transform =
+				"translate(" +
+				Math.round(left) +
+				"px," +
+				Math.round(top) +
+				"px) translate(-50%,-100%)";
+			el.style.opacity = arena.done.has(i) ? "0.62" : "1";
+			el.querySelector("small")!.textContent = arena.done.has(i)
+				? "Clear"
+				: (i === 2 ? "Gate " + (arena.gate + 1) + " · " : "") +
+					Math.round(d) +
+					" m";
+		}
+		const driver = document.getElementById("arena-driver");
+		driver?.setAttribute(
+			"transform",
+			"translate(" +
+				p.x +
+				" " +
+				p.z +
+				") rotate(" +
+				(p.a * 180) / Math.PI +
+				")",
+		);
+		for (const i of activities.keys())
+			document
+				.getElementById("focus-" + i)
+				?.setAttribute("opacity", i === focus ? "1" : "0");
+		const dest = activities[arena.pinned];
+		document
+			.getElementById("arena-guide")
+			?.setAttribute(
+				"d",
+				dest ? "M" + p.x + " " + p.z + " L" + dest.x + " " + dest.z : "",
+			);
+	}
 	return {
 		group,
-		reset() {
-			rings.reset();
+		arena,
+		reset(timed = false) {
+			arena.reset(timed);
 			repaint();
 		},
 		tick(p: Driver, dt: number) {
-			if (rings.tick(p, dt)) repaint();
+			const changed = arena.tick(p, dt);
+			if (changed) repaint();
+			return changed;
 		},
-		draw(p: Driver, mode: number, setup: number) {
+		draw(
+			p: Driver,
+			mode: number,
+			setup: number,
+			camera: T.Camera,
+			now: number,
+		) {
 			const label = document.querySelector("aside");
 			if (label)
 				label.textContent =
 					"Drift lab  /  " + assists[mode] + "  /  " + setups[setup];
 			const hint = document.getElementById("hint");
 			if (hint)
-				hint.textContent = "Space + steer · Slide　 R · Restart　 Esc · Garage";
+				hint.textContent =
+					"Space + turn · Slide　 T · Score attack　 R · Reset　 Backspace · Garage";
 			const info = document.getElementById("info");
-			if (info) info.textContent = rings.label();
-			const ctx = document
-				.querySelector<HTMLCanvasElement>("#map")
-				?.getContext("2d");
-			if (ctx) {
-				ctx.resetTransform();
-				ctx.drawImage(canvas, 0, 0, 320, 320);
-				ctx.translate(160 + (p.x * 320) / 440, 160 + (p.z * 320) / 440);
-				ctx.rotate(p.a);
-				ctx.fillStyle = "white";
-				ctx.beginPath();
-				ctx.moveTo(0, -11);
-				ctx.lineTo(7, 8);
-				ctx.lineTo(-7, 8);
-				ctx.fill();
-			}
+			if (info) info.textContent = arena.label(p);
+			const status = document.getElementById("lab-status");
+			if (status)
+				status.textContent =
+					(arena.remaining
+						? "Score attack　" + arena.remaining.toFixed(1) + " s　 /　"
+						: "") +
+					arena.done.size +
+					" / 6 clear";
+			for (const [i, m] of gateLamps.entries())
+				m.color.set(
+					arena.done.has(2) || arena.gate > i
+						? clearColor
+						: arena.gate === i
+							? "#fff7ac"
+							: "#ffac32",
+				);
+			markers(p, camera, now);
 		},
 	};
 }
@@ -191,53 +335,5 @@ export function tires(ctx: AudioContext) {
 			0.06,
 		);
 		gain.gain.setTargetAtTime(amount * 0.4, ctx.currentTime, 0.045);
-	};
-}
-
-export function ringChallenge() {
-	const done = new Set<number>();
-	let zone = -1,
-		distance = 0;
-	return {
-		done,
-		reset() {
-			zone = -1;
-			distance = 0;
-			done.clear();
-		},
-		tick(p: Driver, dt: number) {
-			const i = zones.findIndex(
-				([x, z, r]) => Math.abs(Math.hypot(p.x - x, p.z - z) - r) < 11,
-			);
-			if (zone !== i || !p.scoring) distance = 0;
-			zone = i;
-			if (i < 0 || done.has(i) || !p.scoring) return false;
-			distance += dt * p.v;
-			if (distance < 45) return false;
-			done.add(i);
-			zoneBonus(p, 500);
-			return true;
-		},
-		label() {
-			if (done.size === zones.length)
-				return "2/2 · Both rings clear · Freestyle or R to reset";
-			if (zone >= 0 && !done.has(zone))
-				return (
-					(done.size ? "1/2 clear · " : "") +
-					"Ring " +
-					(zone ? "B" : "A") +
-					" · " +
-					Math.floor(distance) +
-					" / 45 m"
-				);
-			if (done.size)
-				return (
-					"1/2 · Ring " +
-					(done.has(0) ? "A" : "B") +
-					" clear · Slide 45 m in " +
-					(done.has(0) ? "B" : "A")
-				);
-			return "0/2 · Slide 45 m inside either pink ring";
-		},
 	};
 }

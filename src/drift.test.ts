@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { drive, spawn, step } from "./drive";
 const arena = (x: number, z: number) => ({ x, z, width: 200 });
-function run(hz = 60, mode = 1, setup = 0, id = 0) {
+function run(hz = 60, mode = 1, setup = 0, id = 0, stability = true) {
 	const p = spawn();
 	p.v = 28;
 	let remainder = 0;
@@ -23,7 +23,7 @@ function run(hz = 60, mode = 1, setup = 0, id = 0) {
 					id,
 					0,
 					false,
-					true,
+					stability,
 					false,
 					mode,
 					setup,
@@ -100,14 +100,14 @@ test("a tap initiates, throttle carries, countersteer trims, lift unwinds", () =
 	tick(160, false, true);
 	expect(p.slide).toBe(false);
 });
-import { ringChallenge } from "./practice";
+import { arenaChallenges } from "./arena";
 test("ring goals stay complete and award only once until restart", () => {
-	const c = ringChallenge(),
+	const c = arenaChallenges(),
 		p = spawn(-31, -66);
 	p.scoring = true;
 	p.v = 25;
 	for (let i = 0; i < 500; i++) c.tick(p, step);
-	expect(c.label()).toContain("Ring A clear");
+	expect(c.done.has(0)).toBe(true);
 	expect(p.points).toBe(500);
 	p.x = 158;
 	p.z = 60;
@@ -116,8 +116,24 @@ test("ring goals stay complete and award only once until restart", () => {
 	p.x = 0;
 	p.z = 0;
 	c.tick(p, step);
-	expect(c.label()).toContain("Both rings clear");
+	expect(c.done.size).toBe(2);
 	expect(p.points).toBe(1000);
 	c.reset();
 	expect(c.done.size).toBe(0);
+});
+
+test("sport opens up with stability off and stays controllable at multiple frame rates", () => {
+	const normal = run();
+	const free = run(60, 1, 0, 0, false);
+	expect(normal.start.angle).toBeGreaterThan(46);
+	expect(free.start.angle).toBeGreaterThan(normal.start.angle + 6);
+	expect(free.start.scoring).toBe(true);
+	expect(Math.abs(free.release.angle)).toBeGreaterThan(
+		Math.abs(normal.release.angle),
+	);
+	for (const hz of [30, 144])
+		expect(run(hz, 1, 0, 0, false).start.angle).toBeCloseTo(
+			free.start.angle,
+			3,
+		);
 });

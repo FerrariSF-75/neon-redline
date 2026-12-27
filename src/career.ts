@@ -105,11 +105,6 @@ export const stages = [
 }));
 export type Stage = (typeof stages)[number];
 export const boss = (s: Stage) => stages[s.index + 1]?.chapter !== s.chapter;
-export const repairCost = (profile: Profile, id = profile.car) =>
-	Math.ceil(
-		(100 - (id === profile.car ? profile.integrity : profile.vehicleHP[id])) *
-			6,
-	) + (profile.brokenParts[id] ? 35 : 0);
 export function goal(s: Stage) {
 	const kind = events[s.id].kind;
 	return s.index === 0

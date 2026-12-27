@@ -7,14 +7,12 @@ export function CareerHub({
 	launch,
 	open,
 	garage,
-	leave,
 	refresh,
 }: {
 	phone: boolean;
 	launch: (s: Stage) => void;
 	open: (page: string) => void;
 	garage: () => void;
-	leave: () => void;
 	refresh: () => void;
 }) {
 	const done = save.stage === stages.length,
@@ -120,9 +118,6 @@ export function CareerHub({
 							? "Championship prize · Ice livery"
 							: "District prize · " + cars[ch.reward]}
 					</p>
-					<button type="button" onClick={leave}>
-						Main menu
-					</button>
 					<div className="hubActions">
 						<button type="button" onClick={backup}>
 							Export

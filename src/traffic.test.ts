@@ -113,7 +113,7 @@ test("opponents encounter traffic outside the player render radius", () => {
 	r.time = 0;
 	let slowed = false;
 	const finish = [0, 0, 0];
-	for (let i = 0; i < 120 * 155; i++) {
+	for (let i = 0; i < 120 * 75 && finish.includes(0); i++) {
 		flow.tick(p, r, 1);
 		update(r, p, step);
 		slowed ||= r.bots.some((b) => b.speedLimit < b.pace);
@@ -206,4 +206,68 @@ test("a close cutoff triggers a single horn, with a global cooldown", () => {
 	expect(beams.count).toBe(0);
 	expect(calls).toHaveLength(1);
 	expect(Math.abs(calls[0])).toBeLessThanOrEqual(1);
+});
+
+import { exits, signalFor, signals, lamp } from "./signals";
+test("all signaled junctions rotate green and leave clearance between approaches", () => {
+	for (const [node, roads] of exits.entries()) {
+		const heads = roads.map((e) => signalFor(e, e.b === node ? 1 : -1));
+		if (roads.length < 3) {
+			expect(heads.every((s) => !s)).toBe(true);
+			continue;
+		}
+		const seen = new Set<number>();
+		let amber = false,
+			clear = false,
+			conflicts = 0;
+		for (let i = 0; i < roads.length * 100; i++) {
+			let open = 0;
+			for (const s of heads) {
+				if (!s) throw Error("missing light");
+				const state = lamp(s, i / 10);
+				if (state === 2) seen.add(s.index);
+				if (state === 1) amber = true;
+				if (state > 0) open++;
+			}
+			if (!open) clear = true;
+			if (open > 1) conflicts++;
+		}
+		expect([seen.size, amber, clear, conflicts]).toEqual([
+			roads.length,
+			true,
+			true,
+			0,
+		]);
+	}
+});
+test("red holds a queue, green releases the leader first and committed cars clear", () => {
+	const b = spawnTraffic().find((b) => signalFor(b.edge, b.dir)?.node === 0);
+	if (!b) throw Error("no approach");
+	const s = signalFor(b.edge, b.dir)!;
+	const stop = (s.line + 3) / s.step;
+	b.s = s.dir === 1 ? s.last - stop : stop;
+	b.v = 0;
+	const follower = { ...b, s: b.s - (b.dir * 6.2) / s.step, v: 0 };
+	const schedule = signals();
+	const now = s.index * 10;
+	schedule([follower, b], now + 8);
+	expect(b.signalSpeed).toBeCloseTo(0);
+	expect(follower.signalSpeed).toBeCloseTo(0);
+	schedule([follower, b], now + 1);
+	expect(b.signalSpeed).toBe(Infinity);
+	expect(follower.signalSpeed).toBeCloseTo(0);
+	b.s += (s.dir * 2) / s.step;
+	schedule([b], now + 8);
+	expect(b.signalSpeed).toBe(Infinity);
+});
+test("free roam keeps impact momentum but no part damage", () => {
+	const b = spawnTraffic()[0];
+	const p = spawn(0, 50);
+	Object.assign(b, { x: 0, z: 46, v: 10, a: 0 });
+	p.v = 65;
+	expect(contact(p, b, 0)).toBe(true);
+	expect(p.v).toBeLessThan(65);
+	expect(p.hp).toBe(100);
+	expect(p.parts | b.crash.damage.parts).toBe(0);
+	expect(b.crash.timer).toBeGreaterThan(0);
 });
