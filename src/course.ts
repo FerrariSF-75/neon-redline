@@ -1,3 +1,4 @@
+import { chassisShadow } from "./surfaceMaps";
 import { drivers } from "./career";
 import * as T from "three";
 import { flat, box, car } from "./car";
@@ -116,8 +117,15 @@ export function course(city: T.Group) {
 		}
 	}
 	const colors = ["#ff245d", "#f6a300", "#9b6bff", "#6ecaff", "#ff7623"];
+	const shadow = new T.Mesh(
+		new T.PlaneGeometry(3.4, 5.8).rotateX(-Math.PI / 2),
+		chassisShadow(),
+	);
+	shadow.position.y = 0.045;
+	shadow.layers.set(1);
 	const bots = colors.map((color, i) => {
 		const b = car(i + 1);
+		b.g.add(shadow.clone());
 		b.paint.color.set(color);
 		b.g.remove(b.glow, b.light);
 		b.body.remove(b.glow, b.light);
@@ -157,7 +165,10 @@ export function course(city: T.Group) {
 			const body = r.bots[i].body;
 			b.deform(body.frontDent, body.rearDent, body.leftDent, body.rightDent);
 			b.fit(body.parts, 0, driver.s * 6);
-			b.g.rotation.y = -pos.a;
+			const grade =
+				height(pos.x + Math.sin(pos.a), pos.z - Math.cos(pos.a)) -
+				b.g.position.y;
+			b.g.rotation.set(grade, -pos.a, 0, "YXZ");
 			b.glow.color.set(body.boost ? 0x00e5ff : 0xff0033);
 			b.glow.intensity = body.boost ? 7 : 0;
 			b.beacon.visible = !!r?.hunt;
@@ -287,6 +298,6 @@ export function course(city: T.Group) {
 				" CR pending　 ×" +
 				bonus[r.heat - 1] +
 				"　 " +
-				(r.pressure > 1 ? "SURGE" : "");
+				(r.boxed ? "BOXED IN" : r.pressure > 1 ? "SURGE" : "");
 	};
 }

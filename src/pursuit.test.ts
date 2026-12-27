@@ -63,3 +63,68 @@ test("a red barrier captures a driver at exactly 65 percent", () => {
 	expect(r.outcome).toBe("Captured");
 	expect(r.capture).toBe(100);
 });
+
+import { rival } from "./race";
+import { rivalContacts } from "./traffic";
+
+test("rear contact matches patrol speed, clears overlap and leaves the unit in pursuit", () => {
+	const r = begin(16, 1, 2, false, () => 0.5);
+	r.time = 1;
+	r.bots.length = 1;
+	const bot = r.bots[0];
+	bot.s = 0;
+	bot.lane = 0;
+	bot.v = 48;
+	const at = rival(r, 0);
+	const p = spawn(at.x + 4 * Math.sin(at.a), at.z - 4 * Math.cos(at.a));
+	p.a = at.a;
+	p.v = 40;
+	rivalContacts(r, p, 1);
+	expect(bot.v).toBeCloseTo(p.v);
+	expect(bot.v).toBeGreaterThan(35);
+	expect(p.v).toBeLessThanOrEqual(40);
+	const pos = rival(r, 0);
+	expect(Math.hypot(pos.x - p.x, pos.z - p.z)).toBeCloseTo(4.6, 1);
+	const charge = r.capture;
+	expect(charge).toBeGreaterThan(0);
+	rivalContacts(r, p, 1);
+	expect(r.capture).toBe(charge);
+	for (let i = 0; i < 120; i++) {
+		Object.assign(p, point(r.line, 1 + i * step * 6));
+		rivalContacts(r, p, 1);
+		update(r, p, step);
+	}
+	const after = rival(r, 0);
+	expect(Math.hypot(after.x - p.x, after.z - p.z)).toBeLessThan(12);
+	expect(Math.abs(bot.lane)).toBeGreaterThan(2);
+});
+
+test("two flanks build capture faster than a clear road at the same pace", () => {
+	function capture(close: boolean) {
+		const r = begin(16, 1, 1, false, () => 0.5);
+		const p = spawn(...r.path[0]);
+		p.a = point(r.line, 0).a;
+		p.v = 40;
+		r.time = 1;
+		if (close) for (const b of r.bots) b.s = 0;
+		update(r, p, step);
+		expect(r.boxed).toBe(close);
+		return r.capture;
+	}
+	expect(capture(true)).toBeGreaterThan(capture(false));
+});
+
+test("sustained containment increases pressure until one flank opens", () => {
+	const r = begin(16, 1, 1, false, () => 0.5);
+	const p = spawn(...r.path[0]);
+	p.a = point(r.line, 0).a;
+	p.v = 40;
+	r.time = 1;
+	for (const b of r.bots) b.s = 0;
+	r.boxedSeconds = 2;
+	update(r, p, step);
+	expect(r.boxedSeconds).toBeGreaterThan(2);
+	r.bots[0].s = -1;
+	update(r, p, step);
+	expect(r.boxedSeconds).toBe(0);
+});

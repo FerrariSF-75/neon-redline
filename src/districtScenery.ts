@@ -43,6 +43,24 @@ export function districtScenery() {
 	const material = (color: number) => new T.MeshLambertMaterial({ color });
 	const pine = material(0x31584e),
 		bark = material(0x44393e);
+	// Thin foliage transmits warm light through its edges. Approximate diffusion
+	// with a broad back-light lobe, attenuated along the longer paths.
+	pine.onBeforeCompile = (shader) => {
+		const direct = T.ShaderChunk.lights_lambert_pars_fragment.replace(
+			"float dotNL =",
+			`
+			float backlight = max(0., -dot(geometryNormal,directLight.direction));
+			float thickness = .35 + .65 * abs(dot(geometryNormal,geometryViewDir));
+			vec3 transmission = exp(-thickness*vec3(3.1,1.1,2.3));
+			float scatter = pow(max(0., dot(geometryViewDir, -directLight.direction)), 3.);
+			reflectedLight.directDiffuse += directLight.color * transmission * backlight * (.07+.32*scatter);
+			float dotNL =`,
+		);
+		shader.fragmentShader = shader.fragmentShader.replace(
+			"#include <lights_lambert_pars_fragment>",
+			direct,
+		);
+	};
 	const cargo = [0x925447, 0x44717a, 0x525270, 0xa97b50].map(material);
 	const gantry = material(0xda8353),
 		dark = material(0x353341);
@@ -153,6 +171,7 @@ export function districtScenery() {
 		] as const) {
 			if (!list.length) continue;
 			const mesh = new T.InstancedMesh(geo, mat, list.length);
+			mesh.castShadow = mesh.receiveShadow = true;
 			list.forEach((matrix, i) => {
 				mesh.setMatrixAt(i, matrix);
 			});

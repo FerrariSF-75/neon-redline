@@ -84,7 +84,7 @@ export function begin(
 	const bots = Array.from(
 		{ length: hunt ? Math.min(5, heat + 1) : racers ? 3 : 0 },
 		(_, i) => ({
-			s: hunt ? -1.45 - i * 0.5 : 0,
+			s: hunt ? -0.88 - i * 0.31 : 0,
 			v: 0,
 			slot: i,
 			identity: -1,
@@ -94,7 +94,7 @@ export function begin(
 			speedLimit: Infinity,
 			desiredLane: [-3.6, 3.6, 6.5][i] ?? 0,
 			commit: 0,
-			regroup: 0,
+			contactTime: 0,
 			lane: hunt ? [-3.5, 3.5, 6.5, -6.5, 0][i] : [-3.6, 3.6, 6.5][i],
 			pace:
 				(59 + e.rating * 1.35 - i * 1.25 + random() * 3) *
@@ -126,7 +126,9 @@ export function begin(
 		daily: false,
 		shuffled: !!course,
 		tokens: 0,
-		required: Math.min(13, 2 + heat + level + (hard ? 1 : 0)),
+		required: hunt ? 7 + heat + level + (hard ? 2 : 0) : 0,
+		boxed: false,
+		boxedSeconds: 0,
 		pressure: 0,
 		stale: 0,
 		unbanked: 0,
@@ -174,26 +176,91 @@ export function end(r: Race, outcome: string) {
 	r.outcome = outcome;
 	r.won = outcome === "Victory" || outcome === "Escaped";
 }
-function director(r: Race, p: Driver, dt: number) {
+// Each side of the formation advances in turn. A car that lacks space to
+// pass shadows the rear quarter until a lane opens up.
+function pursue(r: Race, p: Driver, i: number, dt: number, surge: boolean) {
+	const b = r.bots[i];
+	const pos = rival(r, i);
+	const dx = p.x - pos.x,
+		dz = p.z - pos.z;
+	const along = dx * Math.sin(pos.a) - dz * Math.cos(pos.a);
+	const across = dx * Math.cos(pos.a) + dz * Math.sin(pos.a);
+	const gap = (r.progress - b.s) * r.legLengths[r.next - 1];
+	const near = Math.abs(gap) < 24 && Math.hypot(dx, dz) < 26;
+	const ahead = near ? along : gap;
+	const side = i % 2 ? 1 : -1;
+	const flanker = i < 2;
+	const advance = Math.sin(r.time * (0.72 + r.heat * 0.06) + r.phase) * side;
+
+	const lane = near ? b.lane + across : 0;
+	const goal = flanker
+		? lane + side * (4.85 - 0.65 * advance)
+		: i === 2
+			? lane * 0.8
+			: side * 5.6;
+	const targetLane = Math.max(-6.3, Math.min(6.3, goal));
+	const change = Math.max(-5.6, Math.min(5.6, (targetLane - b.lane) * 3.4));
+	b.lane += change * dt;
+	const blocked = near && ahead > 2 && Math.abs(across) < 2.55;
+	const follow = flanker
+		? 0.9 - (4 + r.heat * 0.68) * advance
+		: i === 2
+			? 9.75
+			: 16 + (i - 3) * 6;
+	const spacing = surge
+		? blocked
+			? Math.max(follow, 5.7)
+			: follow
+		: 8 + i * 4;
+	const closing = Math.min(
+		13 + r.heat * 1.5 + r.level,
+		(ahead - spacing) * 1.55,
+	);
+	const target = Math.min(98, Math.max(0, p.v + closing));
+	b.v += Math.max(
+		-45 * dt,
+		Math.min((25 + 1.5 * r.heat + r.level) * dt, target - b.v),
+	);
+	b.contactTime = Math.max(0, b.contactTime - dt);
+}
+
+function director(r: Race, p: Driver, dt: number, surge: boolean) {
 	const { heat: h, time: t, level } = r;
-	const surge = Math.sin(t * 0.67 + r.phase) > -0.35;
-	const near = r.bots.filter((_, i) => {
+
+	let near = 0,
+		left = false,
+		right = false;
+	for (const i of r.bots.keys()) {
 		const b = rival(r, i);
-		return Math.hypot(b.x - p.x, b.z - p.z) < 15;
-	}).length;
-	r.pressure = (surge ? 1 : 0.29) * (1 + t / 100) * (r.hard ? 1.25 : 1);
+		const dx = b.x - p.x,
+			dz = b.z - p.z;
+		const d = Math.hypot(dx, dz);
+		if (d < 15) near++;
+		if (d < 6.5) {
+			const lateral = dx * Math.cos(p.a) + dz * Math.sin(p.a);
+			if (lateral < -1.4) left = true;
+			if (lateral > 1.4) right = true;
+		}
+	}
+	r.boxed = left && right;
+	r.boxedSeconds = r.boxed ? Math.min(3, r.boxedSeconds + dt) : 0;
+	r.pressure = (surge ? 1 : 0.41) * (1 + t / 100) * (r.hard ? 1.25 : 1);
 	r.stale += dt;
 	const drone = h >= 3 && surge && Math.sin(t * 1.7 + r.phase) > 0.35;
 	const risk =
-		(Math.min(near, 2) * 1.1 * (0.96 + 0.16 * h) +
+		(Math.min(near, 2) * (1.32 + 0.08 * h) +
+			(r.boxed ? 1.1 + r.boxedSeconds * 2.2 : 0) +
 			(drone ? 1 : 0) +
-			Math.max(0, r.stale - 4) * 2 +
-			Math.max(0, 15 - Math.abs(p.v)) * 0.39 +
+			Math.max(0, r.stale - 3) * 2.6 +
+			Math.max(0, 19 - Math.abs(p.v)) * 0.46 +
 			(100 - p.hp) * 0.033) *
 		r.pressure;
-	r.capture = Math.max(
-		0,
-		r.capture + dt * ((risk - 0.6) * (0.85 + level * 0.095) + 0.17 * h),
+	r.capture = Math.min(
+		100,
+		Math.max(
+			0,
+			r.capture + dt * ((risk - 0.6) * (0.85 + level * 0.095) + 0.17 * h),
+		),
 	);
 	r.unbanked = Math.floor(
 		(t * 18 + r.tokens * 105) *
@@ -217,27 +284,21 @@ export function update(r: Race, p: Driver, dt: number) {
 	const longitudinal =
 		(x - p.x) * Math.sin(gate.a) - (z - p.z) * Math.cos(gate.a);
 	r.progress = r.next - Math.max(0, Math.min(1, longitudinal / segment));
+	const surge = r.hunt && Math.sin(r.time * 0.67 + r.phase) > -0.35;
 	for (const [i, b] of r.bots.entries()) {
+		const index = Math.max(0, Math.min(r.path.length - 2, Math.floor(b.s)));
+		if (r.hunt) {
+			pursue(r, p, i, dt, surge);
+			b.s = Math.min(r.path.length - 1, b.s + (dt * b.v) / r.legLengths[index]);
+			continue;
+		}
 		const a = roadPoint(r, b.s),
 			future = roadPoint(r, Math.min(r.path.length - 1, b.s + 1.4));
 		const bend = 1 - Math.cos(future.a - a.a);
-		b.regroup = Math.max(0, b.regroup - dt);
-		// Rotate the interceptor while the other units cover opposite lanes.
-		const attacking =
-			r.hunt &&
-			!b.regroup &&
-			i === Math.floor(r.time / (7 - r.heat * 0.45)) % r.bots.length;
-		const lane = (p.x - x) * Math.cos(gate.a) + (p.z - z) * Math.sin(gate.a);
-		const offset = b.regroup
-			? -20
-			: attacking
-				? 3 + r.heat * 0.7
-				: -11 - (i % 3) * 4;
 		const gap = (r.progress - b.s) * segment;
 		// Spend a finite boost on clear straights when chasing or making a pass.
 		const boost = b.body;
 		boost.boost =
-			!r.hunt &&
 			bend < 0.065 &&
 			b.v > 20 &&
 			!boost.hit &&
@@ -248,55 +309,24 @@ export function update(r: Race, p: Driver, dt: number) {
 			0,
 			Math.min(100, boost.n + dt * (boost.boost ? -26 : 7)),
 		);
-		const target = r.hunt
-			? Math.min(
-					88,
-					Math.max(0, p.v + 7 + r.heat + Math.max(0, gap - 15) * 0.32),
-					Math.max(0, p.v + (r.progress - b.s) * 38 + offset + r.level * 0.7),
-				)
-			: Math.min(
-					b.speedLimit,
-					(0.72 + 0.0028 * b.body.hp) *
-						(1 - 0.09 * suspension(b.body.parts).count) *
-						(((b.pace + (boost.boost ? 24 : 0)) *
-							(b.style === 0 && bend < 0.05
-								? 1.075
-								: b.style === 2 && b.s > r.path.length * 0.6
-									? 1.1
-									: 1)) /
-							(1 + bend * (b.style === 1 ? 1.7 : 2.4))) *
-						(1 + 0.045 * Math.sin(r.time * 0.9 + i * 3)),
-				);
-		b.v += Math.max(
-			(r.hunt ? -32 : -40) * dt,
-			Math.min(
-				(r.hunt
-					? 22 + r.heat * 1.5 + r.level
-					: 24 +
-						i +
-						(b.style === 4 ? 3 : 0) +
-						b.tier +
-						(boost.boost ? 24 : 0)) * dt,
-				target - b.v,
-			),
+		const target = Math.min(
+			b.speedLimit,
+			(0.72 + 0.0028 * b.body.hp) *
+				(1 - 0.09 * suspension(b.body.parts).count) *
+				(((b.pace + (boost.boost ? 24 : 0)) *
+					(b.style === 0 && bend < 0.05
+						? 1.075
+						: b.style === 2 && b.s > r.path.length * 0.6
+							? 1.1
+							: 1)) /
+					(1 + bend * (b.style === 1 ? 1.7 : 2.4))) *
+				(1 + 0.045 * Math.sin(r.time * 0.9 + i * 3)),
 		);
-		const index = Math.max(0, Math.min(r.path.length - 2, Math.floor(b.s)));
+		const acceleration =
+			24 + i + (b.style === 4 ? 3 : 0) + b.tier + (boost.boost ? 24 : 0);
+		b.v += Math.max(-40 * dt, Math.min(acceleration * dt, target - b.v));
 		b.s = Math.min(r.path.length - 1, b.s + (dt * b.v) / r.legLengths[index]);
-		b.lane +=
-			((r.hunt
-				? Math.max(
-						-6,
-						Math.min(
-							6,
-							attacking
-								? lane
-								: lane * 0.38 + (i % 2 ? 1 : -1) * (3.1 + i * 0.6),
-						),
-					)
-				: b.desiredLane) -
-				b.lane) *
-			dt *
-			(attacking ? 2.7 : r.hunt ? 1.6 : 5.5 + b.tier * 0.4);
+		b.lane += (b.desiredLane - b.lane) * dt * (5.5 + b.tier * 0.4);
 	}
 	r.rank =
 		1 +
@@ -305,7 +335,7 @@ export function update(r: Race, p: Driver, dt: number) {
 		r.warning = Math.max(0, r.warning - dt);
 		hitFields(r, p);
 		if (r.capture >= 100 && p.hp > 0) return end(r, "Captured");
-		director(r, p, dt);
+		director(r, p, dt, surge);
 	} else if (r.limit && r.time > r.limit) end(r, "Time expired");
 	if (r.done) return;
 	if (r.kind === "Drift" && r.stale < 6) r.score += p.earned;
@@ -335,18 +365,22 @@ export function update(r: Race, p: Driver, dt: number) {
 			Math.abs(
 				(target.x - p.x) * Math.cos(target.a) +
 					(target.z - p.z) * Math.sin(target.a),
-			) < (zone.hazard ? 5 : 11 - r.level * 0.7);
+			) < (zone.hazard ? 5 : 8.6 - r.level * 0.1);
 
 		if (!zone.hazard && hit) {
 			r.tokens++;
 			p.hp = Math.min(100, p.hp + 5);
-			r.capture = Math.max(0, r.capture - 11 - r.heat * 0.85);
+			r.capture = Math.max(
+				0,
+				r.capture - (zone.repair ? 17 : 3.1 + r.heat * 2.6),
+			);
 			if (zone.repair) {
 				Object.assign(p, undamaged());
 				p.hp = Math.min(100, p.hp + 25);
 				p.n = Math.min(100, p.n + 20);
 			}
-		} else if (!zone.hazard) r.capture += 3 + r.heat * 0.65;
+		} else if (!zone.hazard)
+			r.capture = Math.min(100, r.capture + 3 + r.heat * 0.65);
 		if (r.capture >= 100) return end(r, "Captured");
 		if (!p.hp) return end(r, "Disabled");
 	}

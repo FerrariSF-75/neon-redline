@@ -1,3 +1,6 @@
+import { chassisShadow } from "./surfaceMaps";
+import { roadLighting } from "./roadLighting";
+import { lightVolume, skyDome } from "./atmosphere";
 import { terrain } from "./terrain";
 import * as T from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -21,6 +24,25 @@ export function world() {
 		scene = new T.Scene(),
 		camera = new T.PerspectiveCamera(46, 1, 0.06, 950);
 	document.body.prepend(renderer.domElement);
+	const sky = skyDome(scene),
+		roads = roadLighting(),
+		volume = lightVolume(renderer);
+	camera.layers.enable(1);
+	const sun = new T.DirectionalLight();
+	sun.castShadow = true;
+	sun.shadow.camera.left = sun.shadow.camera.bottom = -42;
+	sun.shadow.camera.right = sun.shadow.camera.top = 42;
+	sun.shadow.camera.near = 1;
+	sun.shadow.camera.far = 280;
+	sun.shadow.camera.updateProjectionMatrix();
+	sun.shadow.mapSize.set(1024, 1024);
+	sun.shadow.radius = 3;
+	sun.shadow.normalBias = 0.055;
+	sun.shadow.bias = -0.00025;
+	scene.add(sun, sun.target);
+	renderer.info.autoReset = false;
+	renderer.shadowMap.type = T.PCFShadowMap;
+	const supported = renderer.extensions.has("EXT_color_buffer_float");
 	const city = new T.Group(),
 		bay = new T.Group(),
 		auto = car();
@@ -63,21 +85,7 @@ export function world() {
 				}),
 			}),
 	);
-	const shade = texture(128, 128, (c) => {
-		const f = c.createRadialGradient(64, 64, 24, 64, 64, 64);
-		f.addColorStop(0, "#020212");
-		f.addColorStop(1, "#02021200");
-		c.fillStyle = f;
-		c.fillRect(0, 0, 128, 128);
-	});
-	const shadow = new T.Mesh(
-		new T.PlaneGeometry(3.6, 6.9),
-		new T.MeshBasicMaterial({
-			map: shade,
-			transparent: true,
-			depthWrite: false,
-		}),
-	);
+	const shadow = new T.Mesh(new T.PlaneGeometry(3.6, 6.9), chassisShadow());
 	shadow.rotation.x = -Math.PI / 2;
 	shadow.position.y = 0.027;
 	auto.g.add(shadow);
@@ -150,7 +158,34 @@ export function world() {
 	bay.add(fill);
 	return {
 		choose,
-		stream: terrain(city, towers),
+		stream: terrain(city, towers, roads),
+		render(quality: number, day: boolean, wet: boolean, dt: number) {
+			renderer.info.reset();
+			const outdoor = !bay.visible;
+			const detailed = outdoor && quality > 0 && supported;
+			sky.update(camera, outdoor, day);
+			scene.environment = outdoor ? sky.sky : env;
+			scene.environmentIntensity = outdoor ? 1.25 : 1;
+			sun.visible = outdoor;
+			sun.color.set(day ? 0xffeed7 : 0xa2baff);
+			sun.intensity = day ? 2.1 : 0.96;
+			const anchor = current.g.position;
+			sun.position.set(anchor.x + 73, anchor.y + 94, anchor.z - 87);
+			sun.target.position.copy(anchor);
+			renderer.shadowMap.enabled = detailed;
+			if (city.visible)
+				roads.reflect(
+					renderer,
+					scene,
+					camera,
+					current.g,
+					detailed ? quality : 0,
+					wet,
+					dt,
+				);
+			if (detailed) volume(scene, camera, current.light, quality, wet);
+			else renderer.render(scene, camera);
+		},
 		renderer,
 		scene,
 		camera,

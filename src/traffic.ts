@@ -1,4 +1,5 @@
 import * as T from "three";
+import { chassisShadow } from "./surfaceMaps";
 import {
 	frontBumper,
 	rearBumper,
@@ -25,6 +26,7 @@ function crashState() {
 }
 type Vehicle = {
 	racer?: Driver;
+	patrol?: Race["bots"][number];
 	crash?: ReturnType<typeof crashState>;
 	x: number;
 	z: number;
@@ -69,8 +71,21 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 		0,
 		vx * nx + vz * nz - p.v * forward - p.side * right,
 	);
-	p.x += nx * depth;
-	p.z += nz * depth;
+	const patrol = b.patrol;
+	const rear = patrol && forward > 0.55 && nx * ux + nz * uz > 0.55;
+	// Absorb rear overlap in the patrol car's path position. Side contacts
+	// split the displacement so neither car shoves the other across a lane.
+	if (patrol && !rear) {
+		const lateral = nx * Math.cos(b.a) + nz * Math.sin(b.a);
+		const shift = depth * lateral * 0.55;
+		patrol.lane -= shift;
+		p.x -= Math.cos(b.a) * shift;
+		p.z -= Math.sin(b.a) * shift;
+	}
+	if (!rear) {
+		p.x += nx * depth;
+		p.z += nz * depth;
+	}
 	const road = nearest(p.x, p.z);
 	if (road.clearance > 0 && Number.isFinite(road.clearance)) {
 		const ratio = road.width / (road.width + road.clearance);
@@ -78,10 +93,12 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 		p.z = road.z + (p.z - road.z) * ratio;
 	}
 	// Strong frontal hits scrub momentum. Keep rear shoves from launching the player.
-	const impulse = Math.min(
-		impact * (body ? 0.66 : police ? 0.83 : 1.04),
-		forward > 0 ? 16 : 105,
-	);
+	const impulse = rear
+		? 0
+		: Math.min(
+				impact * (body ? 0.66 : police ? 0.55 : 1.04),
+				forward > 0 ? 16 : 105,
+			);
 	if (body && impact > 1) {
 		// Inelastic impulse, with torque from the longitudinal contact arm.
 		const normal = nx * ux + nz * uz,
@@ -106,11 +123,10 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 	}
 	p.v = Math.max(-14, Math.min(maxSpeed, p.v + impulse * forward));
 	p.side = Math.max(-24, Math.min(24, p.side + impulse * right));
-	if (!p.hit && impact > 1) {
+	if (!p.hit && !patrol?.contactTime && impact > 1) {
 		p.hit = 0.52;
 		if (impact > 5) {
-			p.v *=
-				1 - Math.min(police ? 0.34 : 0.24, impact * (police ? 0.022 : 0.009));
+			p.v *= 1 - Math.min(rear ? 0.13 : 0.24, impact * 0.009);
 			dent(p, nx, nz, impact, damage, playerLever);
 			if (b.racer) {
 				b.racer.a = b.a;
@@ -219,15 +235,21 @@ export function traffic(city: T.Group) {
 		new T.MeshBasicMaterial({ color: 0xff244c }),
 		new T.MeshBasicMaterial({ color: 0xe3ffff }),
 		new T.MeshStandardMaterial({ color: 0x101018 }),
+		chassisShadow(),
 	].map((material, index) => {
 		const m = new T.InstancedMesh(
-			index === 4
-				? new T.CylinderGeometry(0.5, 0.5, 1, 12).rotateZ(Math.PI / 2)
-				: cube,
+			index === 5
+				? new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+				: index === 4
+					? new T.CylinderGeometry(0.5, 0.5, 1, 12).rotateZ(Math.PI / 2)
+					: cube,
 			material,
 			capacity * 10,
 		);
 		m.frustumCulled = false;
+		if (index === 5) m.layers.set(1);
+		m.castShadow = index < 2;
+		m.receiveShadow = index < 2;
 		city.add(m);
 		return m;
 	});
@@ -397,6 +419,7 @@ export function traffic(city: T.Group) {
 				);
 				root.updateMatrix();
 				const color = colors[b.seed % colors.length];
+				piece(5, 0, 0.04, shift, 3.3, 1, length + 1.2);
 				const broken = b.crash.damage.parts;
 				const top = 0.59 + h / 2;
 				piece(0, 0, (top + 0.63) / 2, shift, 1.98, top - 0.63, length, color);
@@ -470,17 +493,37 @@ export function rivalContacts(r: Race, p: Driver, damage: number) {
 	r.bots.forEach((bot, i) => {
 		const pos = rival(r, i);
 		const ready = !p.hit;
-		if (contact(p, { ...pos, v: bot.v, racer: bot.body }, damage, r.hunt)) {
-			if (r.hunt && ready && p.hit) {
-				r.capture += 2 + r.heat * 0.65;
-				bot.regroup = 2.6;
-				bot.v *= 0.57;
-			} else if (!r.hunt) bot.v *= 0.95;
-			bot.lane = Math.min(
-				6,
-				Math.max(-6, bot.lane + (bot.lane > 0 ? 0.11 : -0.11)),
-			);
+		const vehicle = {
+			...pos,
+			v: bot.v,
+			racer: bot.body,
+			patrol: r.hunt ? bot : undefined,
+		};
+		if (!contact(p, vehicle, damage, r.hunt)) return;
+		if (r.hunt) {
+			if (ready && p.hit)
+				r.capture = Math.min(100, r.capture + 2.5 + r.heat * 0.35);
+			bot.contactTime = 0.65;
+			const dx = p.x - pos.x,
+				dz = p.z - pos.z;
+			const along = dx * Math.sin(pos.a) - dz * Math.cos(pos.a);
+			const lateral = dx * Math.cos(pos.a) + dz * Math.sin(pos.a);
+			if (along > 2 && Math.abs(lateral) < 2.1) {
+				const separation = 2.5 + Math.sqrt(2.1 ** 2 - lateral ** 2);
+				const index = Math.max(
+					0,
+					Math.min(r.legLengths.length - 1, Math.floor(bot.s)),
+				);
+				bot.s -= Math.max(0, separation - along) / r.legLengths[index];
+				bot.v = Math.max(0, Math.min(bot.v, p.v));
+			}
+			return;
 		}
+		bot.v *= 0.95;
+		bot.lane = Math.min(
+			6,
+			Math.max(-6, bot.lane + (bot.lane > 0 ? 0.11 : -0.11)),
+		);
 	});
 }
 

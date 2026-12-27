@@ -51,3 +51,9 @@
 All six districts now have authored streets. Observatory switchbacks, expressway ramps, parallel freight roads, a ferry peninsula, downtown cross-streets and two spillway galleries give races different corner sequences. The atlas, GPS, traffic and event guides share the junction network. Pulse, Glass Halo, Ironworks, Night Ferry and Spillway use the new links. The daily trial and 100-route pursuit rotation use the rebuilt city.
 
 All six playable cars have recessed wheel wells. Hard directional hits can shed front and rear bumpers, break a headlamp and bend individual suspension corners. Lost lamps stop projecting light on their side. Suspension damage affects steering and drag. Full garage repairs restore the components. Career and arcade saves retain vehicle ownership and chapter progress. Pre-rebuild event records are archived in the save and new streets have separate standings and ghosts.
+
+## Pursuit pressure and night lighting
+
+Police match speed at rear contact and move alongside the player when a lane opens. Paired interceptors advance in alternating waves. BOXED IN increases capture pressure for each second that units hold both sides, up to three seconds. Breaking the formation clears that extra pressure. The ring requirement scales from eight on Rookie Patrol to eighteen on Nightmare Blackout with Surge. Red barriers still add 35 points on impact.
+
+The city uses a procedurally generated half-float HDR sky, tiled asphalt normal and roughness maps, block-level ambient occlusion, soft vehicle contact shadows, thin foliage scattering and airborne particles. Medium and High enable filtered shadow maps, a local planar road reflection and depth-limited volumetric headlights on devices with floating-point render targets. High increases reflection resolution and light samples. Low retains the garage mirror and uses environment lighting on roads.

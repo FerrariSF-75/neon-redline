@@ -4,6 +4,7 @@ import { markings } from "./markings";
 import { districtScenery, reservedLot } from "./districtScenery";
 import * as T from "three";
 import { edges, height, nearest, district } from "./roads";
+import { occlusion, type roadLighting } from "./roadLighting";
 import { flat } from "./car";
 export const palette = [
 	"#9c81ff",
@@ -13,7 +14,11 @@ export const palette = [
 	"#ff3181",
 	"#ef465e",
 ];
-export function terrain(city: T.Group, towers: T.Material[]) {
+export function terrain(
+	city: T.Group,
+	towers: T.Material[],
+	roads: ReturnType<typeof roadLighting>,
+) {
 	const art = cityArt(palette),
 		scenery = districtScenery(),
 		signs = art.ads.map((ad) => ad.mat);
@@ -21,7 +26,7 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 	const water = new Path2D();
 	for (const [u, v] of harborWater) water.lineTo(u, v);
 	water.closePath();
-	const wetness = { value: 0 };
+
 	const active = new Map<number, T.Group>(),
 		cube = new T.BoxGeometry(),
 		steel = flat("#10142a"),
@@ -89,30 +94,10 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 		for (let k = 0; k < pos.count; k++)
 			pos.setY(k, height(x + pos.getX(k), z + pos.getZ(k)));
 		geo.computeVertexNormals();
-		const ground = new T.Mesh(
-			geo,
-			new T.MeshStandardMaterial({
-				map: tex,
-				roughness: 0.88,
-				envMapIntensity: 0.022,
-			}),
-		);
-		// Break up the environment reflection with a tiled asphalt roughness mask.
-		ground.material.onBeforeCompile = (shader) => {
-			shader.uniforms.wetness = wetness;
-			shader.fragmentShader =
-				"uniform float wetness;\n" +
-				shader.fragmentShader.replace(
-					"#include <roughnessmap_fragment>",
-					`#include <roughnessmap_fragment>
- vec2 roadUV=vMapUv*400.;
- float ripples=sin(roadUV.y*73.+sin(roadUV.x*31.))*0.07+sin(roadUV.x*7.+roadUV.y*15.)*0.04;
- float pool=smoothstep(-0.45,0.55,sin(roadUV.x*0.82)+sin(roadUV.y*0.56)+ripples*4.);
- roughnessFactor=mix(0.78,0.19+ripples,wetness*(0.63+pool*0.37));
- `,
-				);
-		};
-		tile.userData.surface = ground.material;
+		const ao = occlusion(x, z);
+		const ground = new T.Mesh(geo, roads.surface(tex, ao.map));
+		ground.layers.set(1);
+		ground.receiveShadow = true;
 		tile.add(ground);
 		const vertices: number[] = [],
 			uv: number[] = [];
@@ -150,6 +135,7 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 			l: number,
 			a = 0,
 		) {
+			if (y - h / 2 < 0.25 && h > 3) ao.cast(u, v, w, l, h);
 			const mat = new T.Matrix4()
 				.makeRotationY(-a)
 				.scale(new T.Vector3(w, h, l))
@@ -356,6 +342,11 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 		}
 		for (const [material, list] of batches) {
 			const mesh = new T.InstancedMesh(cube, material, list.length);
+			mesh.castShadow =
+				material === steel ||
+				towers.includes(material) ||
+				material === art.stone;
+			mesh.receiveShadow = true;
 			list.forEach((m, k) => {
 				mesh.setMatrixAt(k, m);
 			});
@@ -363,12 +354,8 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 		}
 		return tile;
 	}
-	return (x: number, z: number, quality: number, rain = false, now = 0) => {
+	return (x: number, z: number, quality: number, now = 0) => {
 		art.animate(now);
-		wetness.value += (Number(rain) - wetness.value) * 0.035;
-		for (const t of active.values())
-			t.userData.surface.envMapIntensity = 0.026 + 0.53 * wetness.value;
-
 		const pending: { u: number; v: number; id: number; distance: number }[] =
 			[];
 		const i = Math.floor(x / 400),
@@ -405,6 +392,7 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 						obj.geometry.dispose();
 						if (obj.material === art.wear) continue;
 						obj.material.map?.dispose();
+						obj.material.aoMap?.dispose();
 						obj.material.dispose();
 					}
 				active.delete(id);

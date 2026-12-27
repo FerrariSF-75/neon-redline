@@ -370,6 +370,15 @@ export function car(id = 0) {
 	for (const child of [...g.children])
 		if (!wheels.some((w) => w.parent === child)) body.add(child);
 	g.add(body, light);
+	g.traverse((part) => {
+		if (
+			part instanceof T.Mesh &&
+			part.material instanceof T.MeshStandardMaterial
+		) {
+			part.castShadow = true;
+			part.receiveShadow = true;
+		}
+	});
 	// Keep a rest mesh for every body panel. Apply dents in chassis space
 	// only when the accumulated impact changes, leaving axles independent.
 	const meshes: T.Object3D[] = [];

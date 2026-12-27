@@ -51,7 +51,7 @@ if (!document.createElement("canvas").getContext("webgl2")) {
 		"WebGL 2 required. Enable hardware acceleration and reload.";
 	throw Error("WebGL2 unavailable");
 }
-const { choose, stream, renderer, scene, camera, city, bay } = world();
+const { choose, stream, render, renderer, scene, camera, city, bay } = world();
 const useUI = create(() => ({ page: "home" }));
 const go = (page: string) => {
 	if (useUI.getState().page === "drive") persist();
@@ -66,9 +66,7 @@ let prev = spawn(),
 	heading = 0,
 	fov = 60;
 const daylight = new T.Color("#96accc");
-const sun = new T.DirectionalLight(0xffeed7, 2.1);
-sun.position.set(90, 140, -80);
-scene.add(sun);
+
 const track = course(city);
 const flow = traffic(city);
 const ghost = makeGhost(city);
@@ -363,7 +361,7 @@ function frame(now: number) {
 	last = now;
 	const { page } = useUI.getState(),
 		menu = !["drive", "pause", "photo", "map", "result"].includes(page);
-	sun.visible = !!(campaign && mission && !mission.night && !menu && !training);
+	const day = !!(campaign && mission && !mission.night && !menu && !training);
 	bay.visible = menu;
 	city.visible = !menu && !training;
 	shared.visible = !menu;
@@ -493,7 +491,7 @@ function frame(now: number) {
 		}
 		const pose = interpolate(prev, p, acc / step);
 		const { x, z, a, v } = pose;
-		if (!training) stream(x, z, save.quality, rain, save.reduced ? 0 : now);
+		if (!training) stream(x, z, save.quality, save.reduced ? 0 : now);
 		fx(pose, race, now, !training && rain, !!save.reduced);
 		telemetry(pose, training);
 		const y = training ? 0 : height(x, z),
@@ -633,7 +631,7 @@ function frame(now: number) {
 				(p.hp < criticalHP ? " · CRITICAL ↓" : "");
 	}
 	camera.updateProjectionMatrix();
-	renderer.render(scene, camera);
+	render(save.quality, day, !training && rain, dt);
 	requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -1042,7 +1040,7 @@ function App() {
 						<p>
 							Survive the timer · Collect rings
 							<br />
-							Red slows and damages · Green repairs
+							Boxed in raises capture · Red adds 35%
 							<br />M · All checkpoints
 						</p>
 						{back}

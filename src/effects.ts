@@ -17,6 +17,32 @@ export function effects(city: T.Group) {
 	);
 	rain.frustumCulled = false;
 	city.add(rain);
+	// Airborne motes stay in world space as the player drives through them.
+	const dust = new Float32Array(270 * 3);
+	const motes = new T.BufferGeometry();
+	motes.setAttribute("position", new T.BufferAttribute(dust, 3));
+	const point = document.createElement("canvas");
+	point.width = point.height = 32;
+	const ctx = point.getContext("2d")!;
+	const glow = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+	glow.addColorStop(0, "#fff");
+	glow.addColorStop(1, "#ffffff00");
+	ctx.fillStyle = glow;
+	ctx.fillRect(0, 0, 32, 32);
+	const mist = new T.Points(
+		motes,
+		new T.PointsMaterial({
+			map: new T.CanvasTexture(point),
+			color: 0xffe2c8,
+			size: 0.047,
+			transparent: true,
+			opacity: 0.2,
+			depthWrite: false,
+			blending: T.AdditiveBlending,
+		}),
+	);
+	mist.frustumCulled = false;
+	city.add(mist);
 	const drone = new T.Group();
 	box(drone, flat("#0b1222"), 0, 0, 0, 3, 0.6, 1.2);
 	box(drone, flat("#ff1547"), 0, 0, 0.62, 2, 0.22, 0.15);
@@ -39,6 +65,17 @@ export function effects(city: T.Group) {
 		wet: boolean,
 		reduced: boolean,
 	) => {
+		mist.visible = !reduced && !wet;
+		if (mist.visible) {
+			mist.position.y = height(p.x, p.z);
+			const wrap = (u: number) => u - 48 * Math.floor(u / 48 + 0.5);
+			for (let i = 0; i < dust.length; i += 3) {
+				dust[i] = p.x + wrap(i * 19.61 + t * 0.00045 - p.x);
+				dust[i + 2] = p.z + wrap(Math.sin(i) * 78 + t * 0.00018 - p.z);
+				dust[i + 1] = 0.4 + ((i * 1.657 + t * 0.0004) % 7);
+			}
+			motes.attributes.position.needsUpdate = true;
+		}
 		rain.visible = wet && !reduced;
 		if (rain.visible) {
 			for (let i = 0; i < lines.length; i += 6) {
