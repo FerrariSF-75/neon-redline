@@ -45,3 +45,9 @@
 
 ## Pursuit pressure
 - Nearby police contribute 10% more pressure. Red fields add 35 percentage points of capture and immediately trigger capture at 65% or higher if the car survives.
+
+## Vanta City street and vehicle rebuild
+
+All six districts now have authored streets. Observatory switchbacks, expressway ramps, parallel freight roads, a ferry peninsula, downtown cross-streets and two spillway galleries give races different corner sequences. The atlas, GPS, traffic and event guides share the junction network. Pulse, Glass Halo, Ironworks, Night Ferry and Spillway use the new links. The daily trial and 100-route pursuit rotation use the rebuilt city.
+
+All six playable cars have recessed wheel wells. Hard directional hits can shed front and rear bumpers, break a headlamp and bend individual suspension corners. Lost lamps stop projecting light on their side. Suspension damage affects steering and drag. Full garage repairs restore the components. Career and arcade saves retain vehicle ownership and chapter progress. Pre-rebuild event records are archived in the save and new streets have separate standings and ghosts.

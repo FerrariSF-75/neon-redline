@@ -156,6 +156,7 @@ export function course(city: T.Group) {
 			b.g.position.set(pos.x, height(pos.x, pos.z), pos.z);
 			const body = r.bots[i].body;
 			b.deform(body.frontDent, body.rearDent, body.leftDent, body.rightDent);
+			b.fit(body.parts, 0, driver.s * 6);
 			b.g.rotation.y = -pos.a;
 			b.glow.color.set(body.boost ? 0x00e5ff : 0xff0033);
 			b.glow.intensity = body.boost ? 7 : 0;

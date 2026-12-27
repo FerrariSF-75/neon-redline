@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from "three";
-export type Point = [number, number];
+import { junctions, streets, type Point } from "./cityLayout";
+export type { Point } from "./cityLayout";
 export const districts = [
 	"Outer District",
 	"Skyline Expressway",
@@ -8,111 +9,107 @@ export const districts = [
 	"Neon Downtown",
 	"Underground",
 ];
-export const centers: Point[] = districts.map((_, i) => [
-	((i % 3) - 1) * 1260,
-	i < 3 ? -880 : 880,
-]);
+export const nodes = junctions;
+export const centers = districts.map((_, i) => nodes[i * 5 + 4]);
 export const district = (x: number, z: number) =>
 	(z < 0 ? 0 : 3) + (x < -630 ? 0 : x > 630 ? 2 : 1);
 export const height = (x: number, z: number) =>
-	9 * Math.sin(x / 230) * Math.cos(z / 250) +
-	21 * Math.exp(-((x * x + (z + 880) ** 2) / 400000)) -
-	17 * Math.exp(-(((x - 1260) ** 2 + (z - 880) ** 2) / 290000));
+	6 * Math.sin(x / 240) * Math.cos(z / 280) +
+	64 * Math.exp(-(((x + 1520) / 500) ** 2 + ((z + 1250) / 580) ** 2)) +
+	28 * Math.exp(-(((x + 140) / 525) ** 2 + ((z + 1060) / 695) ** 2)) -
+	26 * Math.exp(-(((x - 1260) / 470) ** 2 + ((z - 880) / 465) ** 2));
 export const dist = (a: Point, b: Point) =>
 	Math.hypot(a[0] - b[0], a[1] - b[1]);
-export const nodes: Point[] = [],
-	edges: { a: number; b: number; path: Point[]; width: number }[] = [];
+
+type Edge = {
+	a: number;
+	b: number;
+	path: Point[];
+	length: number;
+	width: number;
+};
+export const edges: Edge[] = [];
+const streetsByEnds = new Map<number, Point[]>();
+const pair = (a: number, b: number) => a * nodes.length + b;
+function remember(a: number, b: number, path: Point[]) {
+	streetsByEnds.set(pair(a, b), path);
+	streetsByEnds.set(pair(b, a), [...path].reverse());
+}
+
 const cells = new Map<number, { a: Point; b: Point; width: number }[]>();
 const key = (x: number, z: number) =>
 	Math.floor(x / 80) * 1000 + Math.floor(z / 80);
-function connect(a: number, b: number, via: Point[], width = 8.2) {
-	const spline = new CatmullRomCurve3(
-		[nodes[a], ...via, nodes[b]].map(([x, z]) => new Vector3(x, 0, z)),
-	);
-	const path: Point[] = spline
-		.getSpacedPoints(Math.ceil(spline.getLength() / 6))
-		.map((p) => [p.x, p.z]);
-	path[0] = nodes[a];
-	path[path.length - 1] = nodes[b];
-	edges.push({ a, b, path, width });
+function addEdge(
+	a: number,
+	b: number,
+	path: Point[],
+	width: number,
+	length: number,
+) {
+	edges.push({ a, b, path, width, length });
+	remember(a, b, path);
 	for (let i = 1; i < path.length; i++) {
 		const segment = { a: path[i - 1], b: path[i], width };
 		for (let dx = -80; dx <= 80; dx += 80)
 			for (let dz = -80; dz <= 80; dz += 80) {
 				const index = key(segment.a[0] + dx, segment.a[1] + dz);
 				if (!cells.has(index)) cells.set(index, []);
-				cells.get(index)?.push(segment);
+				cells.get(index)!.push(segment);
 			}
 	}
 }
-for (const [i, [x, z]] of centers.entries()) {
-	const n = i * 5;
-	nodes.push([x, z - 610], [x + 455, z], [x, z + 610], [x - 455, z], [x, z]);
-	for (let j = 0; j < 4; j++) {
-		const sx = j < 2 ? 1 : -1,
-			sz = j === 0 || j === 3 ? -1 : 1;
-		const way: Point[] = [
-			[194, -565],
-			[355, -425],
-			[425, -205],
-		];
-		if ((i + j) % 3 === 0) way.splice(1, 1, [407, -490], [340, -318]);
-		if (i === 0 && j === 2)
-			way.splice(
-				0,
-				3,
-				[240, -575],
-				[420, -450],
-				[160, -300],
-				[190, -190],
-				[390, -180],
-			);
-		const via = way.map(([u, v]): Point => [x + sx * u, z - sz * v]);
-		connect(
-			n + j,
-			n + ((j + 1) % 4),
-			j % 2 ? via.reverse() : via,
-			i === 1 ? 11.1 : 8.2,
-		);
-	}
-	for (const j of i === 0 || i === 3 ? [0, 1, 3] : [0, 1, 2, 3]) {
-		const [u, v] = nodes[n + j];
-		connect(n + j, n + 4, [
-			[
-				x + (u - x) * 0.52 + (j % 2 ? 0 : 67),
-				z + (v - z) * 0.55 + (j % 2 ? 52 : 0),
-			],
-		]);
-	}
-	if (i % 3) connect(n - 4, n + 3, [[x - 630, z + 38]], 9.4);
-	if (i >= 3)
-		connect(
-			n - 13,
-			n,
-			[
-				[x - 72, -100],
-				[x + 60, 122],
-			],
-			9.4,
-		);
-}
-// A four-entry rotary fills the north-west quarter of downtown.
-const rotary: Point = [-215, 620];
-const ring = (a: number): Point => [
-	rotary[0] + 96 * Math.sin(a),
-	rotary[1] - 96 * Math.cos(a),
-];
-for (let i = 0; i < 4; i++) nodes.push(ring((i * Math.PI) / 2));
-for (let i = 0; i < 4; i++)
-	connect(
-		30 + i,
-		30 + ((i + 1) % 4),
-		[1, 2, 3].map((j) => ring(((i + j / 4) * Math.PI) / 2)),
-		7,
+
+function connect(
+	a: number,
+	b: number,
+	width: number,
+	controls: (Point | number)[],
+) {
+	const anchors = [a, ...controls, b];
+	const spline = new CatmullRomCurve3(
+		anchors.map((item) => {
+			const [x, z] = typeof item === "number" ? nodes[item] : item;
+			return new Vector3(x, 0, z);
+		}),
 	);
-connect(24, 32, [[-139, 810]]);
-connect(23, 33, [[-405, 667]]);
-connect(20, 30, [[-154, 410]]);
+	// Keep road markings, route sampling and traffic continuous through a junction.
+	const divisions = (anchors.length - 1) * 64;
+	spline.arcLengthDivisions = divisions;
+	const lengths = spline.getLengths(divisions);
+	const total = lengths[divisions];
+	const full = [nodes[a]];
+	let from = 0;
+	for (let i = 1; i < anchors.length; i++) {
+		const id = anchors[i];
+		if (typeof id !== "number") continue;
+		const start = lengths[from * 64],
+			length = lengths[i * 64] - start;
+		const steps = Math.ceil(length / 6);
+		const prior = anchors[from] as number;
+		const section = [nodes[prior]];
+		for (let k = 1; k < steps; k++) {
+			const p = spline.getPointAt((start + (length * k) / steps) / total);
+			section.push([p.x, p.z]);
+		}
+		section.push(nodes[id]);
+		addEdge(prior, id, section, width, length);
+		full.push(...section.slice(1));
+		from = i;
+	}
+	// Career routes refer to both ends of a continuous street; the navigation
+	// graph uses every intermediate junction so drivers can turn off anywhere.
+	if (controls.some((c) => typeof c === "number")) remember(a, b, full);
+}
+for (const [a, b, w, ...controls] of streets) connect(a, b, w, controls);
+for (let i = 0; i < 4; i++) {
+	const radius = 76;
+	const controls = [1, 2, 3].map((j): Point => {
+		const a = ((i + j / 4) * Math.PI) / 2;
+		return [-235 + radius * Math.sin(a), 630 - radius * Math.cos(a)];
+	});
+	connect(30 + i, 30 + ((i + 1) % 4), 7.4, controls);
+}
+
 export function nearest(x: number, z: number) {
 	let best = Infinity,
 		X = x,
@@ -138,55 +135,63 @@ export function nearest(x: number, z: number) {
 	}
 	return { x: X, z: Z, width, clearance: best };
 }
+
 export function route(ids: number[]) {
-	const points: Point[] = [nodes[ids[0]]];
+	const line = [nodes[ids[0]]];
 	for (let i = 1; i < ids.length; i++) {
-		const a = ids[i - 1],
-			b = ids[i],
-			edge = edges.find(
-				(e) => (e.a === a && e.b === b) || (e.a === b && e.b === a),
-			);
-		if (!edge) throw Error("Disconnected route " + a + " " + b);
-		points.push(
-			...(edge.a === a ? edge.path : [...edge.path].reverse()).slice(1),
-		);
+		const part = streetsByEnds.get(pair(ids[i - 1], ids[i]));
+		if (!part) throw Error("Disconnected route " + ids[i - 1] + " " + ids[i]);
+		line.push(...part.slice(1));
 	}
-	return points;
+	return line;
 }
+
+const exits = nodes.map((_, n) => edges.filter((e) => e.a === n || e.b === n));
 export function navigate(x: number, z: number, end: number) {
+	let nearestEdge = edges[0],
+		sample = 0,
+		best = Infinity;
+	for (const e of edges)
+		for (let i = 0; i < e.path.length; i++) {
+			const [u, v] = e.path[i],
+				squared = (x - u) ** 2 + (z - v) ** 2;
+			if (squared < best) {
+				best = squared;
+				nearestEdge = e;
+				sample = i;
+			}
+		}
+	const e = nearestEdge;
+	const distanceFromA = (e.length * sample) / (e.path.length - 1);
 	const costs = nodes.map(() => Infinity),
-		paths = nodes.map((_, i) => [i]);
-	let best = Infinity;
-	for (const e of edges)
-		for (const [u, v] of e.path) {
-			const d = Math.hypot(x - u, z - v);
-			if (d < best) {
-				best = d;
-				costs.fill(Infinity);
-				for (const i of [e.a, e.b]) costs[i] = dist([x, z], nodes[i]);
+		via = nodes.map(() => -1);
+	costs[e.a] = distanceFromA;
+	costs[e.b] = e.length - distanceFromA;
+	const visited = new Set<number>();
+	while (!visited.has(end)) {
+		let current = -1;
+		for (let i = 0; i < nodes.length; i++)
+			if (
+				!visited.has(i) &&
+				costs[i] < (current < 0 ? Infinity : costs[current])
+			)
+				current = i;
+		if (current < 0) throw Error("Unreachable destination " + end);
+		visited.add(current);
+		for (const street of exits[current]) {
+			const next = street.a === current ? street.b : street.a;
+			const cost = costs[current] + street.length;
+			if (cost < costs[next]) {
+				costs[next] = cost;
+				via[next] = current;
 			}
 		}
-	for (let j = 0; j < nodes.length; j++)
-		for (const e of edges)
-			for (const [a, b] of [
-				[e.a, e.b],
-				[e.b, e.a],
-			]) {
-				const d = costs[a] + e.path.length * 6;
-				if (d < costs[b]) {
-					costs[b] = d;
-					paths[b] = [...paths[a], b];
-				}
-			}
-	const line = route(paths[end]);
-	let start: Point[] = [];
-	for (const e of edges)
-		if (e.a === paths[end][0] || e.b === paths[end][0]) {
-			const p = e.a === paths[end][0] ? [...e.path].reverse() : e.path;
-			const i = p.findIndex(
-				([u, v]) => Math.hypot(x - u, z - v) <= best + 0.01,
-			);
-			if (i >= 0) start = p.slice(i);
-		}
-	return [...start, ...line];
+	}
+	const ids = [end];
+	for (let n = end; via[n] >= 0; n = via[n]) ids.unshift(via[n]);
+	const start =
+		ids[0] === e.a
+			? e.path.slice(0, sample + 1).reverse()
+			: e.path.slice(sample);
+	return start.concat(route(ids).slice(1));
 }

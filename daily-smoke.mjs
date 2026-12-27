@@ -7,6 +7,7 @@ const {
 	module: { dailyCourse },
 } = await runnerImport("./src/dailyCourse.ts");
 const sql = new DatabaseSync(":memory:");
+const { module: { mapVersion } } = await runnerImport("./src/mapVersion.ts");
 const env = {
 	SCORES: {
 		prepare(query) {
@@ -26,9 +27,9 @@ const env = {
 	},
 };
 const origin = "http://localhost:4173";
-async function api(cookie = "", data) {
+async function api(cookie = "", data, city = mapVersion) {
 	const response = await service.fetch(
-		new Request(origin + "/api/daily", {
+		new Request(origin + "/api/daily?city=" + city, {
 			headers: { cookie, origin, "content-type": "application/json" },
 			method: data ? "POST" : "GET",
 			body: data ? JSON.stringify(data) : undefined,
@@ -44,6 +45,10 @@ async function api(cookie = "", data) {
 const a = await api(),
 	b = await api();
 assert.equal(a.status, 200);
+assert.equal(a.body.city, mapVersion);
+assert.equal((await api(a.cookie, undefined, mapVersion - 1)).status, 409);
+sql.prepare("INSERT INTO city_times VALUES (?,?,?,?,?)").run(mapVersion - 1,a.body.day,"old-course-record",1000,"[]");
+assert.equal((await api(a.cookie)).body.rows.length, 0);
 assert.notEqual(a.body.me, b.body.me);
 const r = dailyCourse(a.body.index);
 function trial(subdivisions) {

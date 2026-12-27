@@ -1,3 +1,4 @@
+import { suspension, undamaged } from "./damage";
 import { zoneBonus } from "./drift";
 import { spawn, type Driver } from "./drive";
 import { route, dist, type Point } from "./roads";
@@ -20,13 +21,24 @@ function event(name: string, kind: Kind, ids: number[], rating: number) {
 	const path = line.filter((_, i) => i % 10 === 0);
 	if (dist(path[path.length - 1], line[line.length - 1]) < 22) path.pop();
 	path.push(line[line.length - 1]);
-	const length = line.length * 6;
+	const distanceAlong = [0];
+	for (let i = 1; i < line.length; i++)
+		distanceAlong.push(distanceAlong[i - 1] + dist(line[i], line[i - 1]));
+	const length = distanceAlong[line.length - 1];
+	const legLengths = path
+		.slice(1)
+		.map(
+			(_, i) =>
+				(i === path.length - 2 ? length : distanceAlong[(i + 1) * 10]) -
+				distanceAlong[i * 10],
+		);
 	return {
 		name,
 		kind,
 		ids,
 		line,
 		path,
+		legLengths,
 		rating,
 		rep: 0,
 		limit:
@@ -36,10 +48,10 @@ function event(name: string, kind: Kind, ids: number[], rating: number) {
 	};
 }
 export const events = [
-	event("Pulse", "Sprint", [20, 21, 24, 22], 1),
-	event("Glass halo", "Circuit", [5, 6, 7, 8, 5], 2),
+	event("Pulse", "Sprint", [20, 47, 48, 49, 50, 22], 1),
+	event("Glass halo", "Circuit", [5, 36, 38, 7, 8, 5], 2),
 	event("Portside", "Sprint", [18, 15, 16, 23, 33, 30, 20], 2),
-	event("Ironworks", "Circuit", [10, 11, 14, 12, 13, 10], 3),
+	event("Ironworks", "Circuit", [10, 39, 40, 41, 12, 13, 10], 3),
 	event("Subzero", "Trial", [25, 26, 27, 29], 2),
 	event("Switchback", "Drift", [3, 2, 1, 4], 3),
 	event("Afterimage", "Elimination", [22, 23, 20, 21, 22], 2),
@@ -48,12 +60,12 @@ export const events = [
 	event("Foundry", "Drift", [13, 14, 10, 11, 12], 3),
 	event("Zenith", "Trial", [8, 9, 6, 5], 3),
 	event("Powerline", "Circuit", [0, 1, 2, 3, 0], 4),
-	event("Night ferry", "Trial", [17, 18, 15, 19], 1),
-	event("Spillway", "Drift", [27, 28, 25, 29], 3),
+	event("Night ferry", "Trial", [17, 45, 18, 44, 15, 19], 1),
+	event("Spillway", "Drift", [27, 54, 29, 53, 26, 25], 3),
 	event("Dead signal", "Elimination", [6, 13, 12, 25, 28, 21], 5),
 	event("Crossfire", "Sprint", [2, 15, 16, 23, 24, 20, 7], 4),
 	event("Prism vault", "Manhunt", [23, 20, 21, 22, 23], 3),
-	event("Reactor", "Manhunt", [26, 27, 28, 25, 26], 5),
+	event("Reactor", "Manhunt", [26, 25, 28, 27, 26], 5),
 ];
 export function begin(
 	id: number,
@@ -147,7 +159,15 @@ export function point(path: Point[], s: number, lane = 0) {
 }
 export function rival(r: Race, i: number) {
 	const b = r.bots[i];
-	return point(r.path, b.s, b.lane);
+	return roadPoint(r, b.s, b.lane);
+}
+// Checkpoints are roughly 60 m apart. Use the intermediate asphalt samples
+// for moving cars so an inside lane follows the bend through a hairpin.
+function roadPoint(r: Race, s: number, lane = 0) {
+	const leg = Math.min(Math.max(0, Math.floor(s)), r.path.length - 2);
+	const start = leg * 10;
+	const end = leg === r.path.length - 2 ? r.line.length - 1 : start + 10;
+	return point(r.line, start + (s - leg) * (end - start), lane);
 }
 export function end(r: Race, outcome: string) {
 	r.done = true;
@@ -198,8 +218,8 @@ export function update(r: Race, p: Driver, dt: number) {
 		(x - p.x) * Math.sin(gate.a) - (z - p.z) * Math.cos(gate.a);
 	r.progress = r.next - Math.max(0, Math.min(1, longitudinal / segment));
 	for (const [i, b] of r.bots.entries()) {
-		const a = point(r.path, b.s),
-			future = point(r.path, b.s + 1.4);
+		const a = roadPoint(r, b.s),
+			future = roadPoint(r, Math.min(r.path.length - 1, b.s + 1.4));
 		const bend = 1 - Math.cos(future.a - a.a);
 		b.regroup = Math.max(0, b.regroup - dt);
 		// Rotate the interceptor while the other units cover opposite lanes.
@@ -237,6 +257,7 @@ export function update(r: Race, p: Driver, dt: number) {
 			: Math.min(
 					b.speedLimit,
 					(0.72 + 0.0028 * b.body.hp) *
+						(1 - 0.09 * suspension(b.body.parts).count) *
 						(((b.pace + (boost.boost ? 24 : 0)) *
 							(b.style === 0 && bend < 0.05
 								? 1.075
@@ -260,10 +281,7 @@ export function update(r: Race, p: Driver, dt: number) {
 			),
 		);
 		const index = Math.max(0, Math.min(r.path.length - 2, Math.floor(b.s)));
-		b.s = Math.min(
-			r.path.length - 1,
-			b.s + (dt * b.v) / dist(r.path[index], r.path[index + 1]),
-		);
+		b.s = Math.min(r.path.length - 1, b.s + (dt * b.v) / r.legLengths[index]);
 		b.lane +=
 			((r.hunt
 				? Math.max(
@@ -324,6 +342,7 @@ export function update(r: Race, p: Driver, dt: number) {
 			p.hp = Math.min(100, p.hp + 5);
 			r.capture = Math.max(0, r.capture - 11 - r.heat * 0.85);
 			if (zone.repair) {
+				Object.assign(p, undamaged());
 				p.hp = Math.min(100, p.hp + 25);
 				p.n = Math.min(100, p.n + 20);
 			}

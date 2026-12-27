@@ -1,5 +1,6 @@
 import * as T from "three";
-import { height, nearest, nodes, route } from "./roads";
+import { height } from "./roads";
+import { landmarkSites } from "./cityLayout";
 import { box, flat } from "./car";
 
 function panel(w: number, h: number) {
@@ -142,15 +143,10 @@ export function landmarks(city: T.Group, colors: string[]) {
 	const dark = flat("#20223c"),
 		white = flat("#fff3d7");
 	for (let i = 0; i < 6; i++) {
-		const start = 5 * i + 4,
-			[x, z] = route([start, start - 4])[26];
+		const [u, v] = landmarkSites[i].point;
 		const base = new T.Group(),
 			accent = flat(colors[i]);
 		city.add(base);
-		const side = i % 2 ? 1 : -1;
-		let u = x + side * 83,
-			v = z;
-		for (let k = 0; k < 9 && nearest(u, v).clearance < 34; k++) u += side * 14;
 		base.position.set(u, height(u, v), v);
 		function ring(y: number, r: number, t: number, tilt = 0) {
 			const m = new T.Mesh(new T.TorusGeometry(r, t, 8, 72), accent);

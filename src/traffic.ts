@@ -1,11 +1,30 @@
 import * as T from "three";
+import {
+	frontBumper,
+	rearBumper,
+	leftLamp,
+	rightLamp,
+	struts,
+	strike,
+	undamaged,
+} from "./damage";
 import { edges, height, nearest } from "./roads";
 import { point, rival, type Race } from "./race";
 import { dent, maxSpeed, step, type Driver } from "./drive";
 function crashState() {
-	return { vx: 0, vz: 0, spin: 0, timer: 0, front: 0, rear: 0, side: 0 };
+	return {
+		vx: 0,
+		vz: 0,
+		spin: 0,
+		timer: 0,
+		damage: undamaged(),
+		front: 0,
+		rear: 0,
+		side: 0,
+	};
 }
 type Vehicle = {
+	racer?: Driver;
 	crash?: ReturnType<typeof crashState>;
 	x: number;
 	z: number;
@@ -20,6 +39,7 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 		ux = Math.sin(b.a),
 		uz = -Math.cos(b.a);
 	let lever = 0,
+		playerLever = 0,
 		depth = 0,
 		nx = 0,
 		nz = 0;
@@ -30,6 +50,7 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 				d = Math.hypot(dx, dz);
 			if (2.1 - d > depth) {
 				lever = h;
+				playerLever = f;
 				depth = 2.1 - d;
 				nx = d ? dx / d : uz;
 				nz = d ? dz / d : -ux;
@@ -74,6 +95,13 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 		body.timer = Math.min(3.6, 0.45 + impact * 0.063);
 		const panel =
 			Math.abs(normal) < 0.58 ? "side" : normal > 0 ? "front" : "rear";
+		strike(
+			body.damage,
+			normal,
+			-cross,
+			lever,
+			Math.max(0, impact - 4) * damage,
+		);
 		body[panel] = Math.min(0.68, body[panel] + Math.max(0, impact - 3) * 0.016);
 	}
 	p.v = Math.max(-14, Math.min(maxSpeed, p.v + impulse * forward));
@@ -83,7 +111,15 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 		if (impact > 5) {
 			p.v *=
 				1 - Math.min(police ? 0.34 : 0.24, impact * (police ? 0.022 : 0.009));
-			dent(p, nx, nz, impact, damage);
+			dent(p, nx, nz, impact, damage, playerLever);
+			if (b.racer) {
+				b.racer.a = b.a;
+				dent(b.racer, -nx, -nz, impact, damage, lever);
+				b.racer.hp = Math.max(
+					0,
+					b.racer.hp - Math.min(36, impact * 0.72) * damage,
+				);
+			}
 			p.notice = police ? "POLICE HIT" : "IMPACT";
 			p.flash = 0.85;
 		}
@@ -216,10 +252,12 @@ export function traffic(city: T.Group) {
 		h: number,
 		d: number,
 		color?: T.Color,
+		camber = 0,
 	) {
 		const mesh = parts[i];
 		part.position.set(x, y, z);
 		part.scale.set(w, h, d);
+		part.rotation.z = camber;
 		part.updateMatrix();
 		matrix.multiplyMatrices(root.matrix, part.matrix);
 		mesh.setMatrixAt(mesh.count, matrix);
@@ -359,14 +397,20 @@ export function traffic(city: T.Group) {
 				);
 				root.updateMatrix();
 				const color = colors[b.seed % colors.length];
-				piece(0, 0, 0.59, shift, 1.92 - b.crash.side * 0.65, h, length, color);
+				const broken = b.crash.damage.parts;
+				const top = 0.59 + h / 2;
+				piece(0, 0, (top + 0.63) / 2, shift, 1.98, top - 0.63, length, color);
+				piece(0, 0, 0.45, shift, 1.92 - b.crash.side * 0.55, 0.36, 1.98, color);
+				piece(1, 0, 0.41, shift, 1.36, 0.38, length - 0.2);
 				const roof = [1.53, 1.27, 1.66, 1.96][type],
 					back = [0.37, 0.07, 0.26, 0.55][type],
 					depth = [2.82, 2.23, 3.16, 2.99][type];
 				piece(1, 0, (roof + 0.83) / 2, back, 1.66, roof - 0.83, depth);
 				piece(0, 0, roof, back, 1.7, 0.089, depth, color);
-				piece(1, 0, 0.41, shift + length / 2, 1.75, 0.18, 0.065);
-				piece(1, 0, 0.5, shift - length / 2, 1.55, 0.24, 0.05);
+				if (!(broken & rearBumper))
+					piece(0, 0, 0.46, shift + length / 2 - 0.14, 1.9, 0.36, 0.32, color);
+				if (!(broken & frontBumper))
+					piece(0, 0, 0.46, shift - length / 2 + 0.14, 1.9, 0.36, 0.32, color);
 				for (const s of [-1, 1])
 					piece(
 						0,
@@ -388,17 +432,30 @@ export function traffic(city: T.Group) {
 						0.105,
 						0.04,
 					);
-					piece(
-						3,
-						side * 0.65,
-						0.79 - b.crash.front * 0.4,
-						shift - length / 2,
-						0.5,
-						0.11,
-						0.04,
-					);
-					for (const z of [-1.4, 1.4])
-						piece(4, side * 0.91, 0.32, z, 0.22, 0.64, 0.68);
+					if (!(broken & (side < 0 ? leftLamp : rightLamp)))
+						piece(
+							3,
+							side * 0.65,
+							0.79 - b.crash.front * 0.4,
+							shift - length / 2,
+							0.5,
+							0.11,
+							0.04,
+						);
+					for (const z of [-1.4, 1.4]) {
+						const bent = broken & struts[(side > 0 ? 2 : 0) + (z > 0 ? 1 : 0)];
+						piece(
+							4,
+							side * 0.84,
+							0.32,
+							z,
+							0.2,
+							0.64,
+							0.64,
+							undefined,
+							bent ? side * 0.22 : 0,
+						);
+					}
 				}
 			}
 		for (const m of parts) {
@@ -413,7 +470,7 @@ export function rivalContacts(r: Race, p: Driver, damage: number) {
 	r.bots.forEach((bot, i) => {
 		const pos = rival(r, i);
 		const ready = !p.hit;
-		if (contact(p, { ...pos, v: bot.v }, damage, r.hunt)) {
+		if (contact(p, { ...pos, v: bot.v, racer: bot.body }, damage, r.hunt)) {
 			if (r.hunt && ready && p.hit) {
 				r.capture += 2 + r.heat * 0.65;
 				bot.regroup = 2.6;

@@ -4,6 +4,7 @@ import { height } from "./roads";
 import type { Driver } from "./drive";
 import type { Race } from "./race";
 import { dailyCourse } from "./dailyCourse";
+import { mapVersion } from "./mapVersion";
 type Board = {
 	expires: number;
 	index: number;
@@ -32,7 +33,7 @@ export async function leaderboard(
 	const request = ++serial;
 	daily.status = run ? "Submitting time…" : "Loading times…";
 	try {
-		const res = await fetch("/api/daily?page=" + page, {
+		const res = await fetch(`/api/daily?city=${mapVersion}&page=${page}`, {
 			signal: AbortSignal.timeout(12000),
 			...(run
 				? {
@@ -44,6 +45,11 @@ export async function leaderboard(
 		});
 		const data = await res.json();
 		if (request !== serial) return;
+		if (res.status === 409 || (res.ok && data.city !== mapVersion)) {
+			daily.board = null;
+			daily.status = "City updated · Reload for today’s trial";
+			return;
+		}
 		if (!res.ok || !Array.isArray(data.rows)) throw Error();
 		data.expires = Date.now() + data.remaining;
 		daily.board = data;

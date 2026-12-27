@@ -1,3 +1,4 @@
+import { frontBumper, rearBumper, leftLamp, rightLamp, struts } from "./damage";
 import * as T from "three";
 export const flat = (color: string) => new T.MeshBasicMaterial({ color });
 export function box(
@@ -53,26 +54,61 @@ export function car(id = 0) {
 		red = flat("#ff1246"),
 		white = flat("#dfffff"),
 		dark = flat("#050612");
-	function shell(m: T.Material, rows: number[][]) {
+	const radius = [0.356, 0.342, 0.38, 0.365, 0.337, 0.346][id];
+	const arch = radius + 0.06,
+		axle = 1.46;
+	const attachments = new Map<number, T.Group>();
+	function attachment(bit: number) {
+		const group = new T.Group();
+		attachments.set(bit, group);
+		g.add(group);
+		return group;
+	}
+	const frontCover = attachment(frontBumper),
+		rearCover = attachment(rearBumper);
+	function shell(m: T.Material, rows: number[][], arches = false) {
 		const pos: number[] = [],
 			idx: number[] = [];
-		for (const [z, w, b, t, k] of rows) {
+		const stations = new Set(rows.map((r) => r[0]));
+		if (arches) {
+			for (const center of [-axle, axle]) {
+				for (let i = 0; i <= 16; i++)
+					stations.add(center - arch * Math.cos((i * Math.PI) / 16));
+				stations.add(center - arch - 0.025);
+				stations.add(center + arch + 0.025);
+			}
+		}
+		for (const z of [...stations].sort((a, b) => a - b)) {
+			let j = 1;
+			while (j < rows.length - 1 && rows[j][0] < z) j++;
+			const r = rows[j - 1],
+				t = rows[j];
+			const u = (z - r[0]) / (t[0] - r[0]);
+			const [w, b, top, k] = r.slice(1).map((v, i) => v + (t[i + 1] - v) * u);
+			const d = Math.abs(Math.abs(z) - axle);
+			const cut = arches && d <= arch + 1e-6;
+			const lip = cut
+				? radius + Math.sqrt(Math.max(0, arch * arch - d * d))
+				: b;
+			const flare = arches ? Math.max(0, 1 - Math.max(0, d - arch) / 0.22) : 0;
+			const width = w + Math.max(0, 1.125 - w) * flare;
+			const crown = Math.max(top, lip + (arches ? 0.078 : 0));
 			const n = pos.length / 3;
 			for (const [x, y] of [
-				[-w * 0.94, b],
-				[-w, b + 0.08],
-				[-w, t - 0.07],
-				[-w * k, t],
-				[0, t + 0.025],
-				[w * k, t],
-				[w, t - 0.07],
-				[w, b + 0.08],
-				[w * 0.94, b],
+				[-width * (cut ? 0.62 : 0.94), lip],
+				[-width, lip + 0.012],
+				[-width, crown - 0.05],
+				[-w * k, crown],
+				[0, top + 0.025],
+				[w * k, crown],
+				[width, crown - 0.05],
+				[width, lip + 0.012],
+				[width * (cut ? 0.62 : 0.94), lip],
 			])
 				pos.push(x, y, z);
 			if (n)
-				for (let j = n; j < n + 8; j++)
-					idx.push(j - 9, j, j + 1, j - 9, j + 1, j - 8);
+				for (let i = n; i < n + 8; i++)
+					idx.push(i - 9, i, i + 1, i - 9, i + 1, i - 8);
 		}
 		for (const n of [0, pos.length / 3 - 9])
 			for (let j = 1; j < 8; j++) idx.push(n, n + j, n + j + 1);
@@ -82,15 +118,36 @@ export function car(id = 0) {
 		geom.computeVertexNormals();
 		g.add(new T.Mesh(geom, m));
 	}
-	shell(paint, [
-		[-2.34, 0.89, 0.17, nose, 0.83],
-		[-2, 1, 0.15, nose + 0.17, 0.81],
-		[-1.45, 1.04, 0.19, waist + 0.05, 0.72],
-		[0, 0.98, 0.18, waist, 0.84],
-		[1.39, 1.09, 0.18, deck, 0.79],
-		[2.14, 1.04, 0.19, deck - 0.04, 0.87],
-		[2.29, 0.96, 0.26, 0.84, 0.87],
-	]);
+	shell(
+		paint,
+		[
+			[-2.34, 0.89, nose - 0.075, nose, 0.83],
+			[-2.04, 1, nose - 0.095, nose + 0.17, 0.81],
+			[-1.92, 1.02, 0.18, nose + 0.2, 0.8],
+			[-1.45, 1.04, 0.19, waist + 0.05, 0.72],
+			[0, 0.98, 0.18, waist, 0.84],
+			[1.39, 1.09, 0.18, deck, 0.79],
+			[1.94, 1.055, 0.19, deck - 0.02, 0.85],
+			[2.07, 1.04, 0.54, deck - 0.04, 0.87],
+			[2.29, 0.96, 0.54, 0.84, 0.87],
+		],
+		true,
+	);
+	// Recessed impact beams and wheel wells remain visible after a cover releases.
+	box(g, rubber, 0, 0.35, -2.06, 1.77, 0.115, 0.15);
+	box(g, rubber, 0, 0.375, 2.085, 1.79, 0.115, 0.13);
+	for (const s of [-1, 1])
+		for (const z of [-axle, axle])
+			box(
+				g,
+				rubber,
+				s * 0.655,
+				radius + 0.06,
+				z,
+				0.06,
+				radius * 1.53,
+				2 * arch,
+			);
 	shell(glass, [
 		[front - 0.95, 0.85, waist - 0.12, waist + 0.035, 0.85],
 		[front, 0.84, waist - 0.06, roof - 0.025, roofWidth / 0.84],
@@ -135,9 +192,11 @@ export function car(id = 0) {
 			0.035,
 			0.02,
 		);
-	box(g, dark, 0, 0.245, 2.23, 1.92, 0.18, 0.22);
-	box(g, dark, 0, 0.17, -2.23, 1.98, 0.08, 0.3);
-	box(g, dark, 0, 0.347, -2.34, 1.48, 0.19, 0.03);
+	box(rearCover, paint, 0, 0.41, 2.17, 1.96, 0.28, 0.28);
+	box(rearCover, dark, 0, 0.245, 2.23, 1.92, 0.12, 0.22);
+	box(frontCover, paint, 0, (nose + 0.1) / 2, -2.16, 1.94, nose - 0.215, 0.34);
+	box(frontCover, dark, 0, 0.17, -2.23, 1.98, 0.08, 0.3);
+	box(frontCover, dark, 0, nose * 0.61, -2.34, 1.48, nose * 0.22, 0.03);
 	const wheels: T.Group[] = [];
 	for (const s of [-1, 1]) {
 		const dz = tail - back,
@@ -164,7 +223,7 @@ export function car(id = 0) {
 				0.084,
 			).rotation.z = s * 0.18;
 		box(g, paint, s * 1.044, waist + 0.12, -0.75, 0.27, 0.1, 0.19);
-		box(g, dark, s, 0.19, 0, 0.13, 0.13, 2.23);
+		box(g, dark, s, 0.19, 0, 0.13, 0.13, 1.99);
 		if (wingHeight)
 			box(
 				g,
@@ -176,8 +235,19 @@ export function car(id = 0) {
 				Math.max(0.1, wingHeight - deck + 0.18),
 				0.11,
 			);
-		box(g, white, s * 0.66, nose - 0.04, -2.345, 0.44, 0.057, 0.06).rotation.z =
-			id >= 4 ? s * 0.26 : 0;
+		const lamp = attachment(s < 0 ? leftLamp : rightLamp);
+		box(g, dark, s * 0.64, nose - 0.035, -2.342, 0.47, 0.091, 0.02);
+		box(lamp, rim, s * 0.64, nose - 0.035, -2.353, 0.46, 0.081, 0.04);
+		box(
+			lamp,
+			white,
+			s * 0.64,
+			nose - 0.035,
+			-2.373,
+			0.41,
+			0.043,
+			0.025,
+		).rotation.z = id >= 4 ? s * 0.26 : 0;
 		if (id === 0 || id === 2)
 			for (let i = 0; i < 3; i++)
 				box(
@@ -208,12 +278,12 @@ export function car(id = 0) {
 				-s * 0.31;
 			box(g, glass, s * 0.96, 0.46, 0.32, 0.12, 0.4, 1.12).rotation.x = -0.2;
 			for (let j = 1; j <= 4; j++)
-				box(g, dark, s * j * 0.19, 0.224, 2.31, 0.048, 0.26, 0.33);
+				box(rearCover, dark, s * j * 0.19, 0.224, 2.31, 0.048, 0.26, 0.33);
 		}
 		for (const z of [-1.46, 1.46]) {
 			const hub = new T.Group();
 			g.add(hub);
-			hub.position.set(s * 1.013, 0.399, z);
+			hub.position.set(s * (z < 0 ? 0.866 : 0.928), radius, z);
 			const wheel = new T.Group();
 			hub.add(wheel);
 			wheels.push(wheel);
@@ -223,6 +293,7 @@ export function car(id = 0) {
 				a.position.x = s * x;
 				wheel.add(a);
 			}
+			wheel.scale.set(1, radius / 0.4, radius / 0.4);
 			disc(0.4, 0.208, 0, rubber);
 			disc(0.312, 0.016, 0.105, rim);
 			disc(0.292, 0.019, 0.106, dark);
@@ -276,7 +347,7 @@ export function car(id = 0) {
 	ctx.font = "bold 47px monospace";
 	ctx.fillText("REDLINE", 28, 50);
 	box(
-		g,
+		rearCover,
 		new T.MeshBasicMaterial({ map: new T.CanvasTexture(c) }),
 		0,
 		0.453,
@@ -301,7 +372,9 @@ export function car(id = 0) {
 	g.add(body, light);
 	// Keep a rest mesh for every body panel. Apply dents in chassis space
 	// only when the accumulated impact changes, leaving axles independent.
-	const panels = body.children
+	const meshes: T.Object3D[] = [];
+	body.traverse((o) => meshes.push(o));
+	const panels = meshes
 		.filter((o): o is T.Mesh => o instanceof T.Mesh)
 		.map((o) => {
 			o.updateMatrix();
@@ -337,5 +410,37 @@ export function car(id = 0) {
 			o.geometry.computeVertexNormals();
 		}
 	}
-	return { g, body, paint, wheels, wing, glow, light, deform };
+	function fit(parts: number, steer = 0, travel = 0) {
+		for (const [bit, panel] of attachments) panel.visible = !(parts & bit);
+		light.children[0].visible = !(parts & leftLamp);
+		light.children[2].visible = !(parts & rightLamp);
+		wheels.forEach((wheel, i) => {
+			const hub = wheel.parent!;
+			const side = i < 2 ? -1 : 1;
+			const broken = !!(parts & struts[i]);
+			const frontWheel = i % 2 === 0;
+			hub.position.x =
+				side * ((frontWheel ? 0.866 : 0.928) - (broken ? 0.05 : 0));
+			hub.rotation.set(
+				0,
+				(frontWheel ? T.MathUtils.clamp(steer, -0.4, 0.4) : 0) +
+					(broken ? side * 0.07 : 0),
+				broken ? side * 0.22 : 0,
+				"YXZ",
+			);
+			wheel.rotation.x = -travel / radius;
+		});
+	}
+	return {
+		g,
+		body,
+		paint,
+		wheels,
+		wing,
+		glow,
+		light,
+		deform,
+		fit,
+		attachments,
+	};
 }

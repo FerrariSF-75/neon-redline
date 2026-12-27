@@ -1,5 +1,7 @@
 import { cityArt, landmarks } from "./cityArt";
+import { harborWater, landmarkSites } from "./cityLayout";
 import { markings } from "./markings";
+import { districtScenery, reservedLot } from "./districtScenery";
 import * as T from "three";
 import { edges, height, nearest, district } from "./roads";
 import { flat } from "./car";
@@ -13,8 +15,12 @@ export const palette = [
 ];
 export function terrain(city: T.Group, towers: T.Material[]) {
 	const art = cityArt(palette),
+		scenery = districtScenery(),
 		signs = art.ads.map((ad) => ad.mat);
 	landmarks(city, palette);
+	const water = new Path2D();
+	for (const [u, v] of harborWater) water.lineTo(u, v);
+	water.closePath();
 	const wetness = { value: 0 };
 	const active = new Map<number, T.Group>(),
 		cube = new T.BoxGeometry(),
@@ -41,6 +47,11 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 			"#0c0a19",
 		][d];
 		c.fillRect(x, z, 400, 400);
+		c.fillStyle = "#124054";
+		c.fill(water);
+		c.lineWidth = 3;
+		c.strokeStyle = "#728586";
+		c.stroke(water);
 		c.lineJoin = "round";
 		c.lineCap = "round";
 		const nearby = edges.filter((e) =>
@@ -147,10 +158,24 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 			batches.get(m)?.push(mat);
 		}
 		const light = lights[d];
+		scenery(tile, x, z, random, block);
 		for (let u = x + 25; u < x + 400; u += 50)
 			for (let v = z + 25; v < z + 400; v += 50) {
+				if (reservedLot(u, v)) continue;
 				const gap = nearest(u, v).clearance;
-				if (gap < 32 || (d === 3 && u < -1300)) continue;
+				if (
+					gap < 32 ||
+					landmarkSites.some(
+						(site) => Math.hypot(u - site.point[0], v - site.point[1]) < 63,
+					)
+				)
+					continue;
+				if (
+					u < -500 &&
+					v > 0 &&
+					c.isPointInPath(water, (u - x) * 2.56, (v - z) * 2.56)
+				)
+					continue;
 				const h = 12 + random() ** 2 * [44, 90, 25, 65, 185, 52][d];
 				if (gap < 65 && random() < 0.18) {
 					c.fillStyle = "#252939";
@@ -235,8 +260,34 @@ export function terrain(city: T.Group, towers: T.Material[]) {
 			e.path.forEach(([u, v], k) => {
 				if (u < x || u >= x + 400 || v < z || v >= z + 400 || !k) return;
 				const a = Math.atan2(u - e.path[k - 1][0], e.path[k - 1][1] - v);
-				if (d === 5 && v > 890 && u > 1380)
-					block(k % 5 ? steel : light, u, v, 10, 48, k % 5 ? 1 : 1.25, 7, a);
+				// The two approaches to the sluice run through covered galleries.
+				if (
+					e.a === 29 &&
+					(e.b === 53 || e.b === 54) &&
+					k >= 5 &&
+					k < e.path.length - 5
+				) {
+					const radius = e.width + 2.4;
+					for (const side of [-1, 1]) {
+						const sx = u + side * radius * Math.cos(a);
+						const sz = v + side * radius * Math.sin(a);
+						if (nearest(sx, sz).clearance < 0.8) continue;
+						block(art.stone, sx, sz, 4, 1.2, 9, 7, a);
+						block(
+							lights[5],
+							sx - side * 0.7 * Math.cos(a),
+							sz - side * 0.7 * Math.sin(a),
+							2.7,
+							0.22,
+							0.18,
+							6.8,
+							a,
+						);
+					}
+					if (k % 7 !== 0) block(steel, u, v, 8.4, radius * 2 + 2, 1.1, 7.2, a);
+					if (k % 5 === 0)
+						block(art.warm, u, v, 7.77, radius * 1.6, 0.15, 0.55, a);
+				}
 				if (d === 1 && k % 15 === 0) block(light, u, v, 18, 48, 0.55, 0.7, a);
 				if (d === 3 || d === 1)
 					for (const side of [-1, 1]) {

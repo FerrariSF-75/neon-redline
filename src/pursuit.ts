@@ -21,7 +21,11 @@ function circuits() {
 		}
 	}
 	for (const i of nodes.keys()) walk([i], 0);
-	return loops;
+	// Spread the fixed daily roster across the full city catalogue.
+	return Array.from(
+		{ length: 100 },
+		(_, i) => loops[Math.floor((i * loops.length) / 100)],
+	);
 }
 export const loops = circuits();
 export function drawRoute(recent: number[], random = Math.random) {

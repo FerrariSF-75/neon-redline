@@ -3,7 +3,7 @@ import type { Driver } from "./drive";
 import type { Race } from "./race";
 import { height } from "./roads";
 import { box, flat } from "./car";
-export function effects(city: T.Group, body: T.Group) {
+export function effects(city: T.Group) {
 	const rainGeo = new T.BufferGeometry(),
 		lines = new Float32Array(420 * 6);
 	rainGeo.setAttribute("position", new T.BufferAttribute(lines, 3));
@@ -17,19 +17,6 @@ export function effects(city: T.Group, body: T.Group) {
 	);
 	rain.frustumCulled = false;
 	city.add(rain);
-	const damage = new T.Group();
-	body.add(damage);
-	for (let i = 0; i < 6; i++)
-		box(
-			damage,
-			flat("#81899d"),
-			-0.7 + i * 0.038,
-			0.51,
-			2.332,
-			0.012,
-			0.14 + Math.random() * 0.18,
-			0.012,
-		).rotation.z = -0.6;
 	const drone = new T.Group();
 	box(drone, flat("#0b1222"), 0, 0, 0, 3, 0.6, 1.2);
 	box(drone, flat("#ff1547"), 0, 0, 0.62, 2, 0.22, 0.15);
@@ -51,10 +38,7 @@ export function effects(city: T.Group, body: T.Group) {
 		t: number,
 		wet: boolean,
 		reduced: boolean,
-		active: T.Group,
 	) => {
-		if (damage.parent !== active) active.add(damage);
-		damage.visible = p.hp < 70 && city.visible;
 		rain.visible = wet && !reduced;
 		if (rain.visible) {
 			for (let i = 0; i < lines.length; i += 6) {

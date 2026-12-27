@@ -16,8 +16,12 @@ import { traffic } from "./traffic";
 import { trails } from "./trails";
 import { practice, boundary, telemetry, tires } from "./practice";
 import { assists, setups, tuning } from "./drift";
+import { debris } from "./debris";
+import { undamaged } from "./damage";
 import { effects } from "./effects";
-import { atlas, selectMap } from "./map";
+import { atlas } from "./map";
+import { AtlasChart } from "./AtlasChart";
+import { landmarkSites } from "./cityLayout";
 import { nitrousThreshold, criticalHP } from "./drive";
 import { modes, multipliers, heatNames, end } from "./race";
 import { nearest, nodes, height, district, districts, route } from "./roads";
@@ -30,6 +34,7 @@ import { course } from "./course";
 import { begin, events, update, type Race } from "./race";
 import {
 	backup,
+	equip,
 	restore,
 	erase,
 	save,
@@ -46,7 +51,7 @@ if (!document.createElement("canvas").getContext("webgl2")) {
 		"WebGL 2 required. Enable hardware acceleration and reload.";
 	throw Error("WebGL2 unavailable");
 }
-const { choose, stream, renderer, scene, camera, city, bay, auto } = world();
+const { choose, stream, renderer, scene, camera, city, bay } = world();
 const useUI = create(() => ({ page: "home" }));
 const go = (page: string) => {
 	if (useUI.getState().page === "drive") persist();
@@ -82,7 +87,9 @@ function restart() {
 const shared = new T.Group();
 scene.add(shared);
 const trail = trails(shared);
-const fx = effects(shared, auto.body);
+const fx = effects(shared);
+const fragments = debris(shared);
+let renderedParts = 0;
 let lab: ReturnType<typeof practice> | undefined,
 	training = false,
 	preview = 0,
@@ -168,7 +175,7 @@ function finish() {
 			});
 		return;
 	}
-	save.integrity = p.hp;
+	save.integrity = save.vehicleHP[save.car] = p.hp;
 	const report = campaign && mission ? settle(save, mission, race) : "";
 	cue(race.won ? 880 : 180, 0.6);
 	const bonus = campaign && mission?.night && race.won ? 400 : 0;
@@ -191,15 +198,24 @@ function abandon() {
 }
 
 function reset() {
+	fragments.clear();
 	trail.clear();
 	flow.reset();
 	const [x, z] = race ? race.path[race.next - 1] : nodes[garage];
 	const next = race ? race.path[race.next] : route([garage, garage - 4])[1];
 	const n = p.n,
-		hp = p.hp;
+		damage = {
+			parts: p.parts,
+			hp: p.hp,
+			frontDent: p.frontDent,
+			rearDent: p.rearDent,
+			leftDent: p.leftDent,
+			rightDent: p.rightDent,
+		};
 	p = training ? spawn(0, 105) : spawn(x, z);
 	if (race) p.n = n;
-	p.hp = hp;
+	if (!training) Object.assign(p, damage);
+	renderedParts = p.parts;
 	if (training) {
 		lab?.reset();
 		p.hp = 100;
@@ -254,6 +270,7 @@ function start(id = -1) {
 	if (race && story) prepare(race, story, save);
 	p = spawn();
 	p.hp = race?.daily ? 100 : save.integrity;
+	p.parts = training || race?.daily ? 0 : save.brokenParts[save.car];
 	fromHome = false;
 	reset();
 	go("drive");
@@ -313,17 +330,6 @@ window.onkeydown = (e) => {
 		} else if (near() >= 0) start(near());
 	}
 	if (!training && e.code === "KeyM") {
-		if (race?.hunt) {
-			const xs = race.line.map(([x]) => x),
-				zs = race.line.map(([, z]) => z);
-			const left = Math.min(...xs),
-				right = Math.max(...xs),
-				top = Math.min(...zs),
-				bottom = Math.max(...zs);
-			atlas.x = (left + right) / 2;
-			atlas.z = (top + bottom) / 2;
-			atlas.zoom = Math.min(5, 3550 / Math.max(right - left, bottom - top));
-		}
 		go("map");
 	}
 	if (e.code === "KeyP") go("photo");
@@ -373,7 +379,7 @@ function frame(now: number) {
 				? selected
 				: save.car;
 	const active = choose(id);
-	const { g, wheels } = active;
+	const { g } = active;
 	active.paint.color.set(colors[save.paint[id]]);
 	g.scale.set(
 		[1, 0.98, 1.09, 1, 1.07, 1.04][id],
@@ -396,6 +402,7 @@ function frame(now: number) {
 
 	if (menu) {
 		(scene.fog as T.FogExp2).color.set("#412355");
+		active.fit(save.brokenParts[id]);
 		active.deform(0, 0, 0, 0);
 		active.body.scale.z = 1;
 		active.body.rotation.set(0, 0, 0);
@@ -454,7 +461,8 @@ function frame(now: number) {
 				if (training) lab?.tick(p, step);
 				else if (!race?.daily) {
 					save.meters[id] += Math.abs(p.v) * step;
-					save.integrity = p.hp;
+					save.brokenParts[id] = p.parts;
+					save.integrity = save.vehicleHP[save.car] = p.hp;
 					save.chain = Math.max(save.chain, p.best);
 				}
 				if (race) {
@@ -462,11 +470,15 @@ function frame(now: number) {
 						oldTokens = race.tokens,
 						previousGate = race.next;
 					update(race, p, step);
+					if (!race.daily) {
+						save.brokenParts[id] = p.parts;
+						save.integrity = save.vehicleHP[id] = p.hp;
+					}
 					if (race.daily) recordDaily(p, race);
 					if (race.fieldHits > oldHits) {
 						cue(126, 0.54);
 						cue(64, 0.46);
-						save.integrity = p.hp;
+						save.integrity = save.vehicleHP[save.car] = p.hp;
 					} else if (race.tokens > oldTokens) cue(1020);
 					else if (previousGate !== race.next && race.hunt) cue(160);
 
@@ -482,7 +494,7 @@ function frame(now: number) {
 		const pose = interpolate(prev, p, acc / step);
 		const { x, z, a, v } = pose;
 		if (!training) stream(x, z, save.quality, rain, save.reduced ? 0 : now);
-		fx(pose, race, now, !training && rain, !!save.reduced, active.body);
+		fx(pose, race, now, !training && rain, !!save.reduced);
 		telemetry(pose, training);
 		const y = training ? 0 : height(x, z),
 			slope = training
@@ -497,11 +509,13 @@ function frame(now: number) {
 		active.body.rotation.set(pose.pitch, 0, pose.roll);
 		active.body.position.y = -pose.compression;
 		active.glow.color.set(p.boost ? 0x00e5ff : p.v < 0 ? 0xffffff : 0xff0033);
-		wheels.forEach((wheel, i) => {
-			wheel.rotation.x = -pose.travel / 0.4;
-			if (i % 2 === 0 && wheel.parent)
-				wheel.parent.rotation.y = -pose.steer * 0.45 + pose.slip * 0.88;
-		});
+		active.fit(p.parts, -pose.steer * 0.45 + pose.slip * 0.88, pose.travel);
+		if (page === "drive") {
+			for (const [bit, panel] of active.attachments)
+				if (p.parts & ~renderedParts & bit) fragments.shed(panel, pose);
+			fragments.tick(dt);
+		}
+		renderedParts = p.parts;
 		active.glow.intensity =
 			(k.KeyS || p.boost ? 12 : 3) * (p.hp < 40 ? 0.28 : 1);
 		active.deform(p.frontDent, p.rearDent, p.leftDent, p.rightDent);
@@ -657,6 +671,9 @@ function App() {
 			redraw();
 		},
 	);
+	const selectedHP =
+		selected === save.car ? save.integrity : save.vehicleHP[selected];
+	const selectedRepair = repairCost(save, selected);
 	const explored = save.visited.filter(Boolean).length;
 	const record = (i: number) =>
 		save.best[i]
@@ -665,104 +682,173 @@ function App() {
 			: "—";
 	if (page === "map") {
 		const i = race?.id ?? atlas.selected,
-			e = events[i],
-			g = i - 18;
+			e = race || events[i],
+			g = i - events.length;
+		const region = e ? district(...e.path[0]) : g;
+		const length = e
+			? e.line.reduce(
+					(n, p, j, a) =>
+						j ? n + Math.hypot(p[0] - a[j - 1][0], p[1] - a[j - 1][1]) : 0,
+					0,
+				)
+			: 0;
+		const renderSelection = () => go("map");
 		return (
 			<div className="atlas">
-				<canvas
-					id="map"
-					className="map"
-					width="1000"
-					height="1000"
-					onWheel={(ev) => {
-						ev.preventDefault();
-						atlas.zoom = Math.max(
-							1,
-							Math.min(5, atlas.zoom - ev.deltaY * 0.003),
-						);
-					}}
-					onPointerMove={(ev) => {
-						if (ev.buttons) {
-							atlas.x -=
-								(ev.movementX * 4000) /
-								ev.currentTarget.clientWidth /
-								atlas.zoom;
-							atlas.z -=
-								(ev.movementY * 4000) /
-								ev.currentTarget.clientHeight /
-								atlas.zoom;
-						}
-					}}
-					onClick={(ev) => {
-						selectMap(ev.nativeEvent);
-						redraw();
-					}}
-				/>
-				<section>
-					<b>Vanta City / {explored} of 6 districts</b>
-					<h2>{race?.name || e?.name || districts[g]}</h2>
-					{race?.hunt ? (
-						<p>
-							Gate {race.next} / {race.path.length - 1}
-							<br />
-							<b style={{ color: "#ffd429" }}>Gold · Collect</b>
-							<br />
-							<b style={{ color: "#40ff8c" }}>Green · Repair</b>
-							<br />
-							<em>Red · Avoid</em>
-							<br />
-							White outline · Next
-						</p>
-					) : (
-						<>
-							<p>
-								{e
-									? e.kind + " · " + e.rating + "/5 · PB " + record(i)
-									: "Garage"}
-							</p>
-							<p>
-								Pink · Event
-								<br />
-								Amber · Manhunt
-								<br />
-								Cyan · Garage
-							</p>
-						</>
-					)}
-					{!race &&
-						button("Next marker", () => {
-							atlas.selected = (i + 1) % 24;
-							redraw();
-						})}
-					{!race &&
-						button("Navigate", () => {
-							atlas.destination = e ? e.ids[0] : g * 5 + 4;
-							atlas.last = -1000;
-							if (fromHome) start();
-							else go("drive");
-						})}
-					{!race &&
-						(e
-							? button(
-									e.kind === "Manhunt" ? "Configure hunt" : "Start event",
-									() => {
-										if (i >= 16) {
-											shuffle = false;
-											arena = i;
-											go("MANHUNT");
-										} else start(i);
-									},
-								)
-							: button(
-									save.visited[g] ? "Fast travel" : "Discover first",
-									() => {
-										garage = g * 5 + 4;
-										start();
-									},
-									!save.visited[g],
-								))}
+				<div className="atlas-top">
+					<div className="atlas-title">
+						<i aria-hidden="true">{"//"}</i>
+						<h1>Vanta City</h1>
+						<span>World map</span>
+					</div>
 					{button("Close map", () => go(fromHome ? "home" : "drive"))}
-					<p>Drag · Pan　 Scroll · Zoom</p>
+				</div>
+				<AtlasChart race={race} onSelect={renderSelection} />
+				<section className="atlas-panel">
+					<div className="atlas-discovery">
+						{explored} / {districts.length} districts visited
+					</div>
+					{!race && (
+						<label className="atlas-select">
+							Destination
+							<select
+								aria-label="Destination"
+								value={i}
+								onChange={(ev) => {
+									atlas.selected = Number(ev.currentTarget.value);
+									renderSelection();
+								}}
+							>
+								<optgroup label="Events">
+									{events.map((event, k) => (
+										<option key={event.name} value={k}>
+											{event.name}
+										</option>
+									))}
+								</optgroup>
+								<optgroup label="Garages">
+									{districts.map((name, k) => (
+										<option key={name} value={events.length + k}>
+											{name} garage
+										</option>
+									))}
+								</optgroup>
+							</select>
+						</label>
+					)}
+					<div className="atlas-detail">
+						<div className="atlas-district">{districts[region]}</div>
+						<h2>{e?.name || "Garage"}</h2>
+						<div className="atlas-type">
+							{race?.hunt
+								? "Active pursuit"
+								: e?.kind || (save.visited[g] ? "Discovered" : "Undiscovered")}
+						</div>
+						<dl>
+							{e && (
+								<>
+									<dt>Route</dt>
+									<dd>{(length / 1000).toFixed(2)} km</dd>
+								</>
+							)}
+							{e && !race?.hunt && (
+								<>
+									<dt>Rating</dt>
+									<dd>{e.rating} / 5</dd>
+								</>
+							)}
+							{e && !race && (
+								<>
+									<dt>Personal best</dt>
+									<dd>{record(i)}</dd>
+								</>
+							)}
+							{race?.hunt && (
+								<>
+									<dt>Next gate</dt>
+									<dd>
+										{race.next} / {race.path.length - 1}
+									</dd>
+								</>
+							)}
+							{!e && (
+								<>
+									<dt>Landmark</dt>
+									<dd>{landmarkSites[g].name}</dd>
+								</>
+							)}
+						</dl>
+					</div>
+					{!race && (
+						<div className="atlas-actions">
+							{e
+								? button(
+										e.kind === "Manhunt" ? "Configure hunt" : "Start event",
+										() => {
+											if (e.kind === "Manhunt") {
+												shuffle = false;
+												arena = i;
+												go("MANHUNT");
+											} else start(i);
+										},
+									)
+								: button(
+										save.visited[g] ? "Fast travel" : "Discover first",
+										() => {
+											garage = g * 5 + 4;
+											start();
+										},
+										!save.visited[g],
+									)}
+							{button("Navigate", () => {
+								atlas.destination = e ? e.ids[0] : g * 5 + 4;
+								atlas.last = -1000;
+								if (fromHome) start();
+								else go("drive");
+							})}
+						</div>
+					)}
+					<div className="atlas-key">
+						{race?.hunt ? (
+							<>
+								<span>
+									<i className="gate-collect" />
+									Collect
+								</span>
+								<span>
+									<i className="gate-repair" />
+									Repair
+								</span>
+								<span>
+									<i className="gate-barrier" />
+									Barrier
+								</span>
+								<span>
+									<i className="gate-next" />
+									Next gate
+								</span>
+							</>
+						) : (
+							<>
+								<span>
+									<i className="event" />
+									Event
+								</span>
+								<span>
+									<i className="manhunt" />
+									Manhunt
+								</span>
+								<span>
+									<i className="garage" />
+									Garage
+								</span>
+								<span>
+									<i className="driver" />
+									You
+								</span>
+							</>
+						)}
+					</div>
 				</section>
 			</div>
 		);
@@ -940,10 +1026,11 @@ function App() {
 						{button(
 							cars[save.car],
 							() => {
-								save.car =
+								equip(
 									save.owned[
 										(save.owned.indexOf(save.car) + 1) % save.owned.length
-									];
+									],
+								);
 								redraw();
 							},
 							save.owned.length < 2,
@@ -1044,7 +1131,7 @@ function App() {
 									save.credits -= price;
 									save.owned.push(selected);
 								}
-								save.car = selected;
+								equip(selected);
 								redraw();
 							},
 							owned
@@ -1070,24 +1157,26 @@ function App() {
 						)}
 						{button(
 							campaign
-								? save.credits < repairCost(save) && save.integrity < 45
+								? save.credits < selectedRepair && selectedHP < 45
 									? "Tow to 45 HP · Free"
-									: "Repair · " + repairCost(save) + " CR"
-								: "Repair · " + Math.floor(save.integrity) + "%",
+									: "Repair · " + selectedRepair + " CR"
+								: "Repair · " + Math.floor(selectedHP) + "%",
 							() => {
-								if (campaign && save.credits < repairCost(save))
-									save.integrity = 45;
-								else {
-									if (campaign) save.credits -= repairCost(save);
-									save.integrity = 100;
+								const tow = campaign && save.credits < selectedRepair;
+								if (!tow) {
+									if (campaign) save.credits -= selectedRepair;
+									save.brokenParts[selected] = 0;
 								}
-								p.hp = save.integrity;
+								save.vehicleHP[selected] = tow ? 45 : 100;
+								if (selected === save.car) {
+									save.integrity = p.hp = save.vehicleHP[selected];
+									if (!tow) Object.assign(p, undamaged());
+								}
 								redraw();
 							},
-							save.integrity >= 100 ||
-								(campaign &&
-									save.integrity >= 45 &&
-									save.credits < repairCost(save)),
+							!owned ||
+								selectedRepair === 0 ||
+								(campaign && selectedHP >= 45 && save.credits < selectedRepair),
 						)}
 						<p>Drag to rotate</p>
 						{back}

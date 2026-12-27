@@ -1,3 +1,4 @@
+import { strike, suspension, undamaged } from "./damage";
 import { control, driftState, score, tuning } from "./drift";
 export const nitrousThreshold = 25,
 	criticalHP = 35,
@@ -28,10 +29,7 @@ export function spawn(x = 0, z = 80) {
 		hp: 100,
 		boost: false,
 		slide: false,
-		frontDent: 0,
-		rearDent: 0,
-		leftDent: 0,
-		rightDent: 0,
+		...undamaged(),
 		hit: 0,
 	};
 }
@@ -91,7 +89,9 @@ export function drive(
 	p.gas = follow(p.gas, gas, gas ? 7 : 17);
 	p.brake = follow(p.brake, reverse, 11);
 	const surface = road(p.x, p.z);
+	const wheelDamage = suspension(p.parts);
 	const traction =
+		(1 - 0.09 * wheelDamage.count) *
 		grip *
 		(wet ? 0.87 : 1) *
 		(Math.hypot(p.x - surface.x, p.z - surface.z) > surface.width - 2
@@ -117,10 +117,14 @@ export function drive(
 			0,
 			Math.abs(p.v) -
 				step *
-					(1.6 + p.blend * (2.6 + 0.004 * v * v) + Math.abs(p.side) * 0.21),
+					(1.6 +
+						wheelDamage.count * (0.75 + v * 0.075) +
+						p.blend * (2.6 + 0.004 * v * v) +
+						Math.abs(p.side) * 0.21),
 		);
 	const yaw =
-		(p.steer * (1 - 0.49 * p.blend) +
+		(p.steer * (1 - 0.49 * p.blend) * (1 - 0.13 * wheelDamage.front) +
+			wheelDamage.imbalance * 0.042 +
 			Math.sin(p.slip) * (0.51 - 0.17 * p.gas)) *
 		Math.sign(p.v) *
 		Math.min(v / 7, 1) *
@@ -176,7 +180,10 @@ export function drive(
 	// Damped sprung body is separate from wheel contacts.
 	p.rollRate +=
 		step *
-		(150 * (clamp(p.yaw * p.v * 0.002, -0.09, 0.09) - p.roll) -
+		(150 *
+			(clamp(p.yaw * p.v * 0.002, -0.09, 0.09) -
+				0.038 * wheelDamage.imbalance -
+				p.roll) -
 			22 * p.rollRate);
 	p.pitchRate +=
 		step *
@@ -197,16 +204,9 @@ export function dent(
 	nz: number,
 	impact: number,
 	damage: number,
+	lever = 0,
 ) {
 	const forward = nx * Math.sin(p.a) - nz * Math.cos(p.a),
 		right = nx * Math.cos(p.a) + nz * Math.sin(p.a);
-	const zone =
-		Math.abs(forward) < 0.58
-			? right > 0
-				? "leftDent"
-				: "rightDent"
-			: forward < 0
-				? "frontDent"
-				: "rearDent";
-	p[zone] = Math.min(0.63, p[zone] + (impact - 4) * 0.016 * damage);
+	strike(p, -forward, -right, lever, Math.max(0, impact - 4) * damage);
 }

@@ -11,6 +11,7 @@ if(url){
 // Bake checkpoint coordinates so the edge worker validates the same routes without WebGL.
 const {runnerImport}=await import("vite")
 const {module:{dailyCourse}}=await runnerImport("./src/dailyCourse.ts")
+const {module:{mapVersion}}=await runnerImport("./src/mapVersion.ts")
 const courses=Array.from({length:100},(_,i)=>dailyCourse(i).path.map(([x,z])=>[Math.round(x),Math.round(z)]))
-writeFileSync("dist/_worker.js",readFileSync("server/daily.mjs","utf8").replace("/*COURSES*/[]",JSON.stringify(courses)))
+writeFileSync("dist/_worker.js",readFileSync("server/daily.mjs","utf8").replace("/*COURSES*/[]",JSON.stringify(courses)).replace("/*CITY*/0",String(mapVersion)))
 writeFileSync("dist/_routes.json",JSON.stringify({version:1,include:["/api/daily"],exclude:[]}))

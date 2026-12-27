@@ -73,6 +73,7 @@ function simulate(
 	follow: boolean,
 	seed = 15,
 	physical = false,
+	pace = 42,
 ) {
 	const r = begin(id, difficulty, heat, false, () => {
 		seed = (seed * 16807) % 2147483647;
@@ -99,7 +100,7 @@ function simulate(
 			);
 			drive(
 				p,
-				{ axis: steer, KeyW: p.v < 42, KeyS: p.v > 46 },
+				{ axis: steer, KeyW: p.v < pace, KeyS: p.v > pace + 4 },
 				vehicle * 1.05 + 6,
 				1,
 				nearest,
@@ -169,15 +170,18 @@ test("every race accepts the marked road through bends and junctions", () => {
 
 test("physical police contacts allow skilled escapes", () => {
 	for (const heat of [1, 5]) {
-		const outcomes = Array.from({ length: 12 }, (_, i) =>
-			simulate(
-				heat === 1 ? 16 : 17,
-				heat,
-				heat === 1 ? 0.8 : 1.4,
-				5,
-				true,
-				i + 1,
-				true,
+		const outcomes = [38, 42].flatMap((pace) =>
+			Array.from({ length: 12 }, (_, i) =>
+				simulate(
+					heat === 1 ? 16 : 17,
+					heat,
+					heat === 1 ? 0.8 : 1.4,
+					5,
+					true,
+					i + 1,
+					true,
+					pace,
+				),
 			),
 		);
 		expect(outcomes.some((row) => row[0] === "Escaped")).toBe(true);
@@ -186,6 +190,8 @@ test("physical police contacts allow skilled escapes", () => {
 test("a healthy field closes a 60 m lead on a 34 HP stock car on a clear straight", () => {
 	const race = begin(0, 1, 1, false, () => 0.4);
 	race.path = Array.from({ length: 32 }, (_, i) => [0, -60 * i]);
+	race.line = Array.from({ length: 311 }, (_, i) => [0, -6 * i]);
+	race.legLengths = race.path.slice(1).map(() => 60);
 	race.next = 2;
 	race.time = 0;
 	const p = spawn(0, -60);
@@ -197,4 +203,19 @@ test("a healthy field closes a 60 m lead on a 34 HP stock car on a clear straigh
 	}
 	expect(race.rank).toBe(4);
 	expect(race.bots.every((b) => b.body.n < 100)).toBe(true);
+});
+test("rivals follow the drawn street through every bend of the city races", () => {
+	for (const event of events) {
+		const r = begin(events.indexOf(event));
+		const b = r.bots[0];
+		if (!b) continue;
+		b.lane = 0;
+		for (let i = 0; i < (r.path.length - 2) * 10; i++) {
+			b.s = i / 10;
+			const pos = rival(r, 0);
+			expect(
+				Math.hypot(pos.x - r.line[i][0], pos.z - r.line[i][1]),
+			).toBeLessThan(0.001);
+		}
+	}
 });

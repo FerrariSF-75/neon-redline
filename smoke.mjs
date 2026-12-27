@@ -100,17 +100,15 @@ try {
 	await page.keyboard.press("Escape");
 	await click("Abandon");
 	await click("Back");
-	for (const [district, x, y] of [
-		["outer", 0.185, 0.28],
-		["skyline", 0.5, 0.28],
-		["industry", 0.815, 0.28],
-		["pier", 0.185, 0.72],
-		["underground", 0.815, 0.72],
+	for (const [district, name] of [
+		["outer", "Outer District"],
+		["skyline", "Skyline Expressway"],
+		["industry", "Industrial Sector"],
+		["pier", "Waterfront"],
+		["underground", "Underground"],
 	]) {
 		await click("World map");
-		const map = page.locator("#map");
-		const rect = await map.boundingBox();
-		await map.click({ position: { x: x * rect.width, y: y * rect.height } });
+		await page.getByLabel("Destination").selectOption({ label: name + " garage" });
 		await click("Fast travel");
 		await shot(district);
 		await page.keyboard.press("Escape");

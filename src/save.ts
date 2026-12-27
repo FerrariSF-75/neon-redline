@@ -1,4 +1,6 @@
+import { allParts } from "./damage";
 import type { Race } from "./race";
+import { mapVersion } from "./mapVersion";
 export const cars = [
 	"Kairo S2",
 	"Kairo R7",
@@ -30,7 +32,8 @@ const fresh = () => ({
 	engine: cars.map(() => 0),
 	best: Array(18).fill(0) as number[],
 	legacy: cars.map(() => 0),
-	mapVersion: 2,
+	previousCityBest: Array(18).fill(0) as number[],
+	mapVersion,
 	heat: 0,
 	attempts: 0,
 	escapes: 0,
@@ -46,6 +49,8 @@ const fresh = () => ({
 	assist: 1,
 	reduced: 0,
 	integrity: 100,
+	vehicleHP: cars.map(() => 100),
+	brokenParts: cars.map(() => 0),
 	wins: 0,
 	runs: 0,
 	quality: 1,
@@ -59,6 +64,10 @@ export function parse(raw: string) {
 	if (input.mapVersion === undefined) {
 		input.legacy = input.best;
 		delete input.best;
+	} else if (input.mapVersion === 2) {
+		input.previousCityBest = input.best;
+		delete input.best;
+		input.mapVersion = mapVersion;
 	}
 	if (input.mapVersion === undefined && input.difficulty === 1.2)
 		input.difficulty = 1.25;
@@ -86,10 +95,14 @@ export function parse(raw: string) {
 		data.duels.some((x: number) => !Number.isSafeInteger(x)) ||
 		![0, 1, 2].includes(data.driftMode) ||
 		data.handling.some((n: number) => ![0, 1, 2].includes(n)) ||
-		data.mapVersion !== 2 ||
+		data.mapVersion !== mapVersion ||
 		data.heat > 5 ||
 		!Number.isInteger(data.heat) ||
 		data.integrity > 100 ||
+		data.vehicleHP.some((hp: number) => hp > 100) ||
+		data.brokenParts.some(
+			(mask: number) => !Number.isInteger(mask) || mask > allParts,
+		) ||
 		data.owned.some((n: number) => !cars[n]) ||
 		!cars[data.car] ||
 		!data.owned.includes(data.car) ||
@@ -102,6 +115,7 @@ export function parse(raw: string) {
 		data.difficulty > 2
 	)
 		throw Error("Invalid values");
+	data.vehicleHP[data.car] = data.integrity;
 	return data as ReturnType<typeof fresh>;
 }
 export type Profile = ReturnType<typeof fresh>;
@@ -114,6 +128,7 @@ function load(career = false) {
 			return {
 				...fresh(),
 				integrity: 82,
+				vehicleHP: cars.map((_, i) => (i === 0 ? 82 : 100)),
 				credits: 350,
 				visited: [1, 0, 0, 0, 0, 0],
 				difficulty: 0.8,
@@ -125,6 +140,11 @@ const arcade = load(),
 	story = load(true);
 export let save = arcade;
 export let campaign = false;
+export function equip(id: number) {
+	save.vehicleHP[save.car] = save.integrity;
+	save.car = id;
+	save.integrity = save.vehicleHP[id];
+}
 export function switchProfile(active: boolean) {
 	persist();
 	campaign = active;
