@@ -57,3 +57,9 @@ All six playable cars have recessed wheel wells. Hard directional hits can shed 
 Police match speed at rear contact and move alongside the player when a lane opens. Paired interceptors advance in alternating waves. BOXED IN increases capture pressure for each second that units hold both sides, up to three seconds. Breaking the formation clears that extra pressure. The ring requirement scales from eight on Rookie Patrol to eighteen on Nightmare Blackout with Surge. Red barriers still add 35 points on impact.
 
 The city uses a procedurally generated half-float HDR sky, tiled asphalt normal and roughness maps, block-level ambient occlusion, soft vehicle contact shadows, thin foliage scattering and airborne particles. Medium and High enable filtered shadow maps, a local planar road reflection and depth-limited volumetric headlights on devices with floating-point render targets. High increases reflection resolution and light samples. Low retains the garage mirror and uses environment lighting on roads.
+
+## Fork guidance and cherry blossoms
+
+Cyan chevron ribbons mark unused exits on races, daily trials, pursuits and active GPS routes. Follow the floating arrow through the gap. These guides have no collision or damage effect. Red pursuit fields still apply their usual penalty.
+
+Flowering cherry trees, green canopies and shrubs line the city streets, with the largest concentrations downtown and along the waterfront. Reduced motion freezes drifting petals and the scrolling chevrons.

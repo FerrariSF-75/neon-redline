@@ -1,3 +1,4 @@
+import { planting } from "./planting";
 import { cityArt, landmarks } from "./cityArt";
 import { harborWater, landmarkSites } from "./cityLayout";
 import { markings } from "./markings";
@@ -19,7 +20,8 @@ export function terrain(
 	towers: T.Material[],
 	roads: ReturnType<typeof roadLighting>,
 ) {
-	const art = cityArt(palette),
+	const plants = planting(),
+		art = cityArt(palette),
 		scenery = districtScenery(),
 		signs = art.ads.map((ad) => ad.mat);
 	landmarks(city, palette);
@@ -145,6 +147,7 @@ export function terrain(
 		}
 		const light = lights[d];
 		scenery(tile, x, z, random, block);
+		const beds = plants.batch(tile, ao);
 		for (let u = x + 25; u < x + 400; u += 50)
 			for (let v = z + 25; v < z + 400; v += 50) {
 				if (reservedLot(u, v)) continue;
@@ -246,6 +249,7 @@ export function terrain(
 			e.path.forEach(([u, v], k) => {
 				if (u < x || u >= x + 400 || v < z || v >= z + 400 || !k) return;
 				const a = Math.atan2(u - e.path[k - 1][0], e.path[k - 1][1] - v);
+				beds.add(u, v, a, e, k);
 				// The two approaches to the sluice run through covered galleries.
 				if (
 					e.a === 29 &&
@@ -334,6 +338,7 @@ export function terrain(
 					}
 				}
 			});
+		beds.flush();
 		if (vertices.length) {
 			const geo = new T.BufferGeometry();
 			geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
@@ -356,6 +361,7 @@ export function terrain(
 	}
 	return (x: number, z: number, quality: number, now = 0) => {
 		art.animate(now);
+		plants.animate(now);
 		const pending: { u: number; v: number; id: number; distance: number }[] =
 			[];
 		const i = Math.floor(x / 400),

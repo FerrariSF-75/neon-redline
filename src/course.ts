@@ -14,10 +14,12 @@ import {
 	type Race,
 } from "./race";
 import { centers, height, districts, district, nearest } from "./roads";
-import { drawMap } from "./map";
+import { atlas, drawMap } from "./map";
+import { forkDisplay } from "./forks";
 import type { Driver } from "./drive";
 import { save } from "./save";
 export function course(city: T.Group) {
+	const forks = forkDisplay(city);
 	const gate = new T.Group(),
 		m = flat("#00ffff");
 	for (const s of [-1, 1]) box(gate, m, s * 15, 3, 0, 0.25, 7, 0.25);
@@ -186,8 +188,23 @@ export function course(city: T.Group) {
 		gate.visible = !!r && !r.done;
 		checkpoints(r);
 		arrows.count = 0;
-		if (!r || r.done) return;
-		const nav = guidance(r, p);
+		const nav = r && !r.done ? guidance(r, p) : null;
+		const route = r
+			? nav
+				? r.line
+				: undefined
+			: atlas.destination >= 0
+				? atlas.nav
+				: undefined;
+		forks(
+			route,
+			nav?.index ?? 0,
+			[p.x, p.z],
+			!!r?.hunt,
+			save.reduced ? 0 : now,
+			r ? undefined : p.a - p.slip,
+		);
+		if (!r || !nav) return;
 		if (!nav.missed)
 			for (
 				let i = nav.index + 2 - (nav.index % 2);
