@@ -419,12 +419,13 @@ export function car(id = 0) {
 			o.geometry.computeVertexNormals();
 		}
 	}
-	function fit(parts: number, steer = 0, travel = 0) {
+	function fit(parts: number, steer = 0, travel = 0, lifts?: number[]) {
 		for (const [bit, panel] of attachments) panel.visible = !(parts & bit);
 		light.children[0].visible = !(parts & leftLamp);
 		light.children[2].visible = !(parts & rightLamp);
 		wheels.forEach((wheel, i) => {
 			const hub = wheel.parent!;
+			hub.position.y = radius + (lifts?.[i] ?? 0);
 			const side = i < 2 ? -1 : 1;
 			const broken = !!(parts & struts[i]);
 			const frontWheel = i % 2 === 0;

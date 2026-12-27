@@ -1,7 +1,8 @@
 import { suspension, undamaged } from "./damage";
 import { zoneBonus } from "./drift";
-import { spawn, type Driver } from "./drive";
-import { route, dist, type Point } from "./roads";
+import { checkCurb, curbState } from "./curbs";
+import { spawn, step, type Driver } from "./drive";
+import { route, dist, nearest, type Point } from "./roads";
 export const barrierPenalty = 35;
 export const rivals = ["Juno", "Rook", "Nyx"];
 export const modes = ["Rookie", "Street", "Pro", "Elite", "Nightmare"];
@@ -112,6 +113,7 @@ export function begin(
 		hunt,
 		limit: hunt ? 36 + heat * 7 : e.limit / difficulty,
 		time: -3,
+		curb: curbState(),
 		next: 1,
 		rank: 1,
 		won: false,
@@ -273,17 +275,13 @@ function director(r: Race, p: Driver, dt: number, surge: boolean) {
 	else if (t >= r.limit)
 		end(r, r.tokens >= r.required ? "Escaped" : "Time expired");
 }
-export function update(r: Race, p: Driver, dt: number) {
-	if (r.done) return;
-	r.time += dt;
-	if (r.time < 0) return;
-	const [x, z] = r.path[r.next],
-		distance = Math.hypot(p.x - x, p.z - z);
-	const segment = dist(r.path[r.next - 1], r.path[r.next]);
-	const gate = point(r.path, r.next - 0.5);
-	const longitudinal =
-		(x - p.x) * Math.sin(gate.a) - (z - p.z) * Math.cos(gate.a);
-	r.progress = r.next - Math.max(0, Math.min(1, longitudinal / segment));
+function advanceField(
+	r: Race,
+	p: Driver,
+	dt: number,
+	segment: number,
+	clock: number,
+) {
 	const surge = r.hunt && Math.sin(r.time * 0.67 + r.phase) > -0.35;
 	for (const [i, b] of r.bots.entries()) {
 		const index = Math.max(0, Math.min(r.path.length - 2, Math.floor(b.s)));
@@ -320,7 +318,7 @@ export function update(r: Race, p: Driver, dt: number) {
 							? 1.1
 							: 1)) /
 					(1 + bend * (b.style === 1 ? 1.7 : 2.4))) *
-				(1 + 0.045 * Math.sin(r.time * 0.9 + i * 3)),
+				(1 + 0.045 * Math.sin(clock * 0.9 + i * 3)),
 		);
 		const acceleration =
 			24 + i + (b.style === 4 ? 3 : 0) + b.tier + (boost.boost ? 24 : 0);
@@ -331,6 +329,34 @@ export function update(r: Race, p: Driver, dt: number) {
 	r.rank =
 		1 +
 		r.bots.filter((b) => b.s > r.progress || b.s === r.path.length - 1).length;
+	return surge;
+}
+export function update(
+	r: Race,
+	p: Driver,
+	dt: number,
+	finishTraffic?: (absent: Driver) => void,
+) {
+	if (r.done) return;
+	r.time += dt;
+	if (r.time < 0) return;
+	const [x, z] = r.path[r.next],
+		distance = Math.hypot(p.x - x, p.z - z);
+	const segment = dist(r.path[r.next - 1], r.path[r.next]);
+	const gate = point(r.path, r.next - 0.5);
+	const longitudinal =
+		(x - p.x) * Math.sin(gate.a) - (z - p.z) * Math.cos(gate.a);
+	r.progress = r.next - Math.max(0, Math.min(1, longitudinal / segment));
+	const clock = r.time - r.curb.penalty;
+	if (!r.hunt && r.kind !== "Drift") {
+		r.time += checkCurb(
+			r.curb,
+			nearest(p.x, p.z).clearance,
+			Math.hypot(p.v, p.side),
+			dt,
+		);
+	}
+	const surge = advanceField(r, p, dt, segment, clock);
 	if (r.hunt) {
 		r.warning = Math.max(0, r.warning - dt);
 		hitFields(r, p);
@@ -383,6 +409,16 @@ export function update(r: Race, p: Driver, dt: number) {
 			r.capture = Math.min(100, r.capture + 3 + r.heat * 0.65);
 		if (r.capture >= 100) return end(r, "Captured");
 		if (!p.hp) return end(r, "Disabled");
+	}
+	// Classify against actual crossings during the penalty window. Remove
+	// the finished car so it cannot block rivals still negotiating traffic.
+	if (finish && r.curb.penalty && r.bots.length) {
+		const absent = spawn(5000, 5000);
+		r.progress = r.path.length - 1;
+		for (let i = 0; i < r.curb.penalty / step && r.rank <= r.bots.length; i++) {
+			finishTraffic?.(absent);
+			advanceField(r, absent, step, segment, clock + i * step);
+		}
 	}
 	if (++r.next === r.path.length) {
 		if (r.hunt) {

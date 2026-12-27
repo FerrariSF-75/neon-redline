@@ -36,7 +36,10 @@ function remember(a: number, b: number, path: Point[]) {
 	streetsByEnds.set(pair(b, a), [...path].reverse());
 }
 
-const cells = new Map<number, { a: Point; b: Point; width: number }[]>();
+const cells = new Map<
+	number,
+	{ a: Point; b: Point; width: number; path: Point[] }[]
+>();
 const key = (x: number, z: number) =>
 	Math.floor(x / 80) * 1000 + Math.floor(z / 80);
 function addEdge(
@@ -49,7 +52,7 @@ function addEdge(
 	edges.push({ a, b, path, width, length });
 	remember(a, b, path);
 	for (let i = 1; i < path.length; i++) {
-		const segment = { a: path[i - 1], b: path[i], width };
+		const segment = { a: path[i - 1], b: path[i], width, path };
 		for (let dx = -80; dx <= 80; dx += 80)
 			for (let dz = -80; dz <= 80; dz += 80) {
 				const index = key(segment.a[0] + dx, segment.a[1] + dz);
@@ -110,12 +113,13 @@ for (let i = 0; i < 4; i++) {
 	connect(30 + i, 30 + ((i + 1) % 4), 7.4, controls);
 }
 
-export function nearest(x: number, z: number) {
+export function nearest(x: number, z: number, exclude?: Point[]) {
 	let best = Infinity,
 		X = x,
 		Z = z,
 		width = 8.2;
 	for (const e of cells.get(key(x, z)) || []) {
+		if (e.path === exclude) continue;
 		const [u, v] = e.a,
 			dx = e.b[0] - u,
 			dz = e.b[1] - v,

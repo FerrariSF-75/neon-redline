@@ -14,6 +14,7 @@ import { prepare, settle, repairCost, stages, type Stage } from "./career";
 import { campaign, switchProfile } from "./save";
 import { traffic } from "./traffic";
 import { trails } from "./trails";
+import { motor } from "./motor";
 import { practice, boundary, telemetry, tires } from "./practice";
 import { assists, setups, tuning } from "./drift";
 import { debris } from "./debris";
@@ -24,7 +25,8 @@ import { AtlasChart } from "./AtlasChart";
 import { landmarkSites } from "./cityLayout";
 import { nitrousThreshold, criticalHP } from "./drive";
 import { modes, multipliers, heatNames, end } from "./race";
-import { nearest, nodes, height, district, districts, route } from "./roads";
+import { roadEnvelope, wheelHeights } from "./curbs";
+import { nodes, height, district, districts, route } from "./roads";
 import { createRoot } from "react-dom/client";
 import { create } from "zustand";
 import "@fontsource/orbitron/latin-900.css";
@@ -68,7 +70,7 @@ let prev = spawn(),
 const daylight = new T.Color("#96accc");
 
 const track = course(city);
-const flow = traffic(city);
+const flow = traffic(city, (pan, seed) => engine?.honk(pan, seed));
 const ghost = makeGhost(city);
 function board(page = 0) {
 	race = null;
@@ -88,6 +90,9 @@ const trail = trails(shared);
 const fx = effects(shared);
 const fragments = debris(shared);
 let renderedParts = 0;
+let curbHeight = 0,
+	curbPitch = 0,
+	curbRoll = 0;
 let lab: ReturnType<typeof practice> | undefined,
 	training = false,
 	preview = 0,
@@ -129,7 +134,8 @@ let race: Race | null = null,
 	result = "",
 	selected = save.car,
 	angle = 0;
-let engine: OscillatorNode, gain: GainNode;
+let engine: ReturnType<typeof motor> | undefined;
+let gear = 1;
 let heat = 1,
 	arena = 16,
 	shuffle = true,
@@ -196,6 +202,7 @@ function abandon() {
 }
 
 function reset() {
+	curbHeight = curbPitch = curbRoll = 0;
 	fragments.clear();
 	trail.clear();
 	flow.reset();
@@ -237,13 +244,9 @@ function start(id = -1) {
 	if (!engine) {
 		const ctx = new AudioContext();
 		squeal = tires(ctx);
-		engine = ctx.createOscillator();
-		gain = ctx.createGain();
-		gain.gain.value = 0;
-		engine.type = "triangle";
-		engine.connect(gain).connect(ctx.destination);
-		engine.start();
+		engine = motor(ctx);
 	}
+	if (engine.context.state === "suspended") void engine.context.resume();
 	heat = Math.min(heat, save.heat + 1);
 	if ((id >= 16 || (campaign && id >= 0)) && save.integrity < 1) {
 		garageMenu();
@@ -390,12 +393,12 @@ function frame(now: number) {
 			page === "drive" ? (intensity * save.volume) / 100 : 0,
 			Math.abs(p.v),
 		);
-		engine.frequency.setTargetAtTime(
-			43 + id * 6 + (Math.abs(p.v) % 14) * 6 + intensity * 44,
-			engine.context.currentTime,
-			0.045,
+		gear = engine.tick(
+			p,
+			id,
+			page === "drive" ? save.volume / 100 : 0,
+			!training && rain,
 		);
-		gain.gain.value = page === "drive" ? save.volume * 0.001 : 0;
 	}
 
 	if (menu) {
@@ -442,7 +445,7 @@ function frame(now: number) {
 						input,
 						race?.daily ? 0 : id * 1.05 + save.engine[id] * 2,
 						[1, 1.13, 0.86, 0.95, 1.06, 0.94][id],
-						training ? boundary : nearest,
+						training ? boundary : roadEnvelope,
 						id,
 						training ? 0 : race?.daily ? 1 : save.difficulty,
 						!training && !race?.daily && rain,
@@ -467,7 +470,9 @@ function frame(now: number) {
 					const oldHits = race.fieldHits,
 						oldTokens = race.tokens,
 						previousGate = race.next;
-					update(race, p, step);
+					update(race, p, step, (absent) =>
+						flow.tick(absent, race, save.difficulty),
+					);
 					if (!race.daily) {
 						save.brokenParts[id] = p.parts;
 						save.integrity = save.vehicleHP[id] = p.hp;
@@ -500,14 +505,26 @@ function frame(now: number) {
 				: (height(x + Math.sin(a) * 2, z - Math.cos(a) * 2) -
 						height(x - Math.sin(a) * 2, z + Math.cos(a) * 2)) /
 					4;
-		g.position.set(x, y + 0.015, z);
+		const levels = training ? [0, 0, 0, 0] : wheelHeights(x, z, a);
+		const [lf, lr, rf, rr] = levels;
+		if (page === "drive") engine?.curb(Math.max(...levels) > 0.09, Math.abs(v));
+		const rebound = page === "drive" ? 1 - Math.exp(-dt * 24) : 0;
+		curbHeight += ((lf + lr + rf + rr) * 0.25 - curbHeight) * rebound;
+		curbPitch += ((lf + rf - lr - rr) / 5.84 - curbPitch) * rebound;
+		curbRoll += ((rf + rr - lf - lr) / 3.6 - curbRoll) * rebound;
+		g.position.set(x, y + 0.015 + curbHeight, z);
 		g.rotation.order = "YXZ";
 		g.rotation.x = slope;
 		g.rotation.y = -a;
-		active.body.rotation.set(pose.pitch, 0, pose.roll);
+		active.body.rotation.set(pose.pitch + curbPitch, 0, pose.roll + curbRoll);
 		active.body.position.y = -pose.compression;
 		active.glow.color.set(p.boost ? 0x00e5ff : p.v < 0 ? 0xffffff : 0xff0033);
-		active.fit(p.parts, -pose.steer * 0.45 + pose.slip * 0.88, pose.travel);
+		active.fit(
+			p.parts,
+			-pose.steer * 0.45 + pose.slip * 0.88,
+			pose.travel,
+			levels.map((l) => (l - curbHeight) / g.scale.y),
+		);
 		if (page === "drive") {
 			for (const [bit, panel] of active.attachments)
 				if (p.parts & ~renderedParts & bit) fragments.shed(panel, pose);
@@ -583,7 +600,7 @@ function frame(now: number) {
 		scene.background = fog.color;
 		if (!training) {
 			track(race, pose, now);
-			flow.render(pose, race);
+			flow.render(pose, race, !!save.reduced);
 			ghost(race);
 		}
 		const perf = document.getElementById("perf");
@@ -622,7 +639,7 @@ function frame(now: number) {
 			hud.textContent =
 				Math.round(Math.abs(p.v) * 3.6) +
 				" KM/H   " +
-				(p.v < 0 ? "R" : "D" + (1 + Math.floor(p.v / 14))) +
+				(gear ? "D" + gear : "R") +
 				"\nN₂O " +
 				Math.round(p.n) +
 				(p.boost ? "% BOOST" : p.n <= nitrousThreshold ? "% LOCKED" : "%") +
@@ -858,6 +875,11 @@ function App() {
 				<aside>Vanta City　 /　 Neon district</aside>
 				<footer id="hint" />
 				<div id="info" />
+				{race && !race.hunt && (
+					<div id="curbWarning" hidden>
+						CURB CUT　+5 SECONDS
+					</div>
+				)}
 				{race?.hunt && (
 					<>
 						<div id="hunt" className={save.reduced ? "" : "pulse"} />
@@ -1065,6 +1087,9 @@ function App() {
 						<p>
 							{race?.name}　{" "}
 							{Math.max(0, race?.time || 0).toFixed(race?.daily ? 3 : 2)} s
+							{race?.curb.penalty
+								? ` · includes +${race.curb.penalty} s curb penalty`
+								: ""}
 						</p>
 						<p>
 							{race?.hunt

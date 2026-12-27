@@ -83,7 +83,9 @@ export function startDaily() {
 }
 export function recordDaily(p: Driver, r: Race) {
 	if (r.time < 0) return;
-	if (r.time + 0.00001 >= trace.length / 30) sample(p);
+	// Keep the ghost at the curb for the penalty interval. Maintain the
+	// same 10 Hz time base and valid displacement between consecutive frames.
+	while (r.time + 0.00001 >= trace.length / 30) sample(p);
 }
 export function finishDaily(p: Driver, r: Race) {
 	if (r.time > (trace.length / 3 - 1) * 0.1 + 0.001) sample(p);

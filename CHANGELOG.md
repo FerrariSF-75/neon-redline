@@ -63,3 +63,11 @@ The city uses a procedurally generated half-float HDR sky, tiled asphalt normal 
 Cyan chevron ribbons mark unused exits on races, daily trials, pursuits and active GPS routes. Follow the floating arrow through the gap. These guides have no collision or damage effect. Red pursuit fields still apply their usual penalty.
 
 Flowering cherry trees, green canopies and shrubs line the city streets, with the largest concentrations downtown and along the waterfront. Reduced motion freezes drifting petals and the scrolling chevrons.
+
+## Curb cuts, engine audio and traffic
+
+The new sidewalks rise 17 cm above the road. Each wheel follows the raised surface independently, and the body settles without moving the chase camera. Drivers can mount the curb without hitting the old invisible wall. The outside of the sidewalk remains the city boundary.
+
+Sprints, circuits, eliminations and timed trials add five seconds when the car's center crosses the curb or a shallow tire clip continues for nine metres. A quarter second back on the road rearms the rule. The clock, results, personal bests and daily ghost include the penalty. Rivals can finish during the added time. Free roam, drift events, practice and pursuits are exempt.
+
+Free roam has roughly one fifth fewer civilian cars. Races retain their existing density. Traffic follows curved paths through intersections, adjusts speed in queues and reacts to a close cutoff with a short horn and headlight flash. Reduced motion disables flashes. The volume setting controls the new engine, road, boost, shift, curb and horn sounds. Each of the six cars has a separate sound profile.

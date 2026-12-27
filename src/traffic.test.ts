@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { spawn } from "./drive";
 import { contact, traffic, spawnTraffic } from "./traffic";
-import { Group } from "three";
+import { Group, InstancedMesh } from "three";
 test("traffic spans the graph and rear impact costs momentum and combo", () => {
 	const flow = traffic(new Group());
 	expect(flow.count).toBeGreaterThan(500);
@@ -125,4 +125,85 @@ test("opponents encounter traffic outside the player render radius", () => {
 	expect(slowed).toBe(true);
 	expect(r.bots.every((b) => b.s === r.path.length - 1)).toBe(true);
 	expect(r.bots.some((b) => b.body.hp < 100)).toBe(true);
+});
+
+import { followLane, inTraffic, trafficPose } from "./traffic";
+test("free roam thins traffic evenly while race and pursuit rules stay independent", () => {
+	const fleet = spawnTraffic();
+	const race = begin(0),
+		hunt = begin(16);
+	const visible = fleet.filter((b) => inTraffic(b.seed, null));
+	expect(visible.length / fleet.length).toBeCloseTo(0.8, 1);
+	expect(fleet.every((b) => inTraffic(b.seed, race) === b.seed % 7 < 3)).toBe(
+		true,
+	);
+	expect(fleet.some((b) => inTraffic(b.seed, hunt))).toBe(false);
+	race.daily = true;
+	expect(fleet.some((b) => inTraffic(b.seed, race))).toBe(false);
+	for (const dir of [-1, 1])
+		for (const outer of [true, false]) {
+			const lane = fleet.filter((b) => b.dir === dir && b.lane > 4 === outer);
+			expect(
+				lane.filter((b) => inTraffic(b.seed, null)).length / lane.length,
+			).toBeCloseTo(0.8, 1);
+		}
+});
+test("traffic follows a continuous turning path between offset lanes", () => {
+	const cars = spawnTraffic();
+	const checked = new Set();
+	for (const b of cars) {
+		if (checked.has(b.edge)) continue;
+		checked.add(b.edge);
+		b.v = 17;
+		b.s = b.dir === 1 ? b.edge.path.length - 3 : 2;
+		let last = trafficPose(b);
+		for (let tick = 0; tick < 300; tick++) {
+			followLane(b, 1);
+			const next = trafficPose(b);
+			if (b.turn)
+				expect(Math.hypot(next.x - last.x, next.z - last.z)).toBeLessThan(0.4);
+			last = next;
+			if (!b.turn) break;
+		}
+		expect(b.turn).toBeNull();
+	}
+});
+
+test("a close cutoff triggers a single horn, with a global cooldown", () => {
+	const calls: number[] = [];
+	const scene = new Group();
+	const flow = traffic(scene, (pan) => calls.push(pan));
+	flow.reset();
+	const p = spawn(3000, 3000);
+	p.v = 10;
+	const car = spawnTraffic().find(
+		(b) =>
+			inTraffic(b.seed, null) &&
+			b.dir === 1 &&
+			b.edge.path.length > 70 &&
+			b.s < 9,
+	);
+	if (!car) throw Error("missing test vehicle");
+	for (let i = 0; i < 222; i++) {
+		flow.tick(p, null, 1);
+		followLane(car, i * step);
+	}
+	const pos = trafficPose(car);
+	p.x = pos.x + Math.sin(pos.a) * 10;
+	p.z = pos.z - Math.cos(pos.a) * 10;
+	p.a = pos.a;
+	p.v = 0;
+	// Cut in roughly 150 ms before the initial two-second quiet period ends.
+	for (let i = 0; i < 35; i++) flow.tick(p, null, 1);
+	const beams = scene.children.at(-1);
+	if (!(beams instanceof InstancedMesh)) throw Error("missing flash pool");
+	flow.render(p, null);
+	expect(beams.count).toBe(2);
+	flow.render(p, null, true);
+	expect(beams.count).toBe(0);
+	for (let i = 0; i < 205; i++) flow.tick(p, null, 1);
+	flow.render(p, null);
+	expect(beams.count).toBe(0);
+	expect(calls).toHaveLength(1);
+	expect(Math.abs(calls[0])).toBeLessThanOrEqual(1);
 });

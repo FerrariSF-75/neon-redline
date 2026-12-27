@@ -1,3 +1,4 @@
+import { outer } from "./curbs";
 import { planting } from "./planting";
 import { cityArt, landmarks } from "./cityArt";
 import { harborWater, landmarkSites } from "./cityLayout";
@@ -71,7 +72,7 @@ export function terrain(
 			for (const e of nearby) {
 				c.beginPath();
 				for (const [u, v] of e.path) c.lineTo(u, v);
-				c.strokeStyle = ["#151627", "#4a4a55", "#171a24", "#252833"][pass];
+				c.strokeStyle = ["#151627", "#232431", "#171a24", "#252833"][pass];
 				c.lineWidth = 2 * e.width + [10, 9, 3, 2][pass];
 				c.stroke();
 			}
@@ -257,11 +258,11 @@ export function terrain(
 					k >= 5 &&
 					k < e.path.length - 5
 				) {
-					const radius = e.width + 2.4;
+					const radius = e.width + outer + 2.1;
 					for (const side of [-1, 1]) {
 						const sx = u + side * radius * Math.cos(a);
 						const sz = v + side * radius * Math.sin(a);
-						if (nearest(sx, sz).clearance < 0.8) continue;
+						if (nearest(sx, sz).clearance < outer + 1.6) continue;
 						block(art.stone, sx, sz, 4, 1.2, 9, 7, a);
 						block(
 							lights[5],
@@ -281,9 +282,9 @@ export function terrain(
 				if (d === 1 && k % 15 === 0) block(light, u, v, 18, 48, 0.55, 0.7, a);
 				if (d === 3 || d === 1)
 					for (const side of [-1, 1]) {
-						const U = u + side * Math.cos(a) * (e.width + 2),
-							V = v + side * Math.sin(a) * (e.width + 2);
-						if (nearest(U, V).clearance > 1.5)
+						const U = u + side * Math.cos(a) * (e.width + outer + 1.65),
+							V = v + side * Math.sin(a) * (e.width + outer + 1.65);
+						if (nearest(U, V).clearance > outer + 1.3)
 							block(light, U, V, 0.7, 0.3, 0.25, 6.3, a);
 					}
 				if (k % 9 === 3)
@@ -302,9 +303,9 @@ export function terrain(
 						);
 				if (k % 5) return;
 				for (const side of [-1, 1]) {
-					const U = u + side * Math.cos(a) * (e.width + 3),
-						V = v + side * Math.sin(a) * (e.width + 3);
-					if (nearest(U, V).clearance < 2) continue;
+					const U = u + side * Math.cos(a) * (e.width + outer + 1.75),
+						V = v + side * Math.sin(a) * (e.width + outer + 1.75);
+					if (nearest(U, V).clearance < outer + 1.3) continue;
 					block(steel, U, V, 4, 0.35, 9, 0.35);
 					block(light, U, V, 6, 0.42, 4, 0.42);
 					const C = Math.cos(a) * side,
@@ -317,7 +318,7 @@ export function terrain(
 					} else {
 						const bx = U + Math.sin(a) * 3,
 							bz = V - Math.cos(a) * 3;
-						if (nearest(bx, bz).clearance > 1.4) {
+						if (nearest(bx, bz).clearance > outer + 1.45) {
 							block(art.trim, bx, bz, 0.54, 0.9, 0.2, 3, a);
 							block(
 								steel,

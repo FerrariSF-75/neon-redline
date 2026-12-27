@@ -238,6 +238,8 @@ export function course(city: T.Group) {
 						? "#46ff85"
 						: "#ffc900",
 		);
+		const penalty = document.getElementById("curbWarning");
+		if (penalty) penalty.hidden = r.curb.notice <= 0;
 		const warning = document.getElementById("fieldWarning");
 		if (warning) {
 			warning.hidden = r.warning <= 0;
@@ -288,6 +290,7 @@ export function course(city: T.Group) {
 					: (nav.missed ? "RETURN TO GATE" : goal) +
 						"　" +
 						timer +
+						(r.curb.penalty ? ` (+${r.curb.penalty}s)` : "") +
 						"　" +
 						arrow +
 						" " +

@@ -111,10 +111,10 @@ export function planting() {
 			const avenue = d === 3 || d === 4;
 			for (const side of [-1, 1]) {
 				if (random() > [0.72, 0.58, 0.22, 0.87, 0.97, 0.38][d]) continue;
-				const offset = side * (e.width + 5.8 + random() * 1.7);
+				const offset = side * (e.width + 7.3 + random() * 1.7);
 				const x = u + Math.cos(a) * offset,
 					z = v + Math.sin(a) * offset;
-				if (nearest(x, z).clearance < 5.1) continue;
+				if (nearest(x, z).clearance < 7.1) continue;
 				const base = new T.Vector3(
 					x - tile.position.x,
 					height(x, z),

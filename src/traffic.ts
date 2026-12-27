@@ -9,6 +9,7 @@ import {
 	strike,
 	undamaged,
 } from "./damage";
+import { outer } from "./curbs";
 import { edges, height, nearest } from "./roads";
 import { point, rival, type Race } from "./race";
 import { dent, maxSpeed, step, type Driver } from "./drive";
@@ -87,8 +88,8 @@ export function contact(p: Driver, b: Vehicle, damage: number, police = false) {
 		p.z += nz * depth;
 	}
 	const road = nearest(p.x, p.z);
-	if (road.clearance > 0 && Number.isFinite(road.clearance)) {
-		const ratio = road.width / (road.width + road.clearance);
+	if (road.clearance > outer && Number.isFinite(road.clearance)) {
+		const ratio = (road.width + outer) / (road.width + road.clearance);
 		p.x = road.x + (p.x - road.x) * ratio;
 		p.z = road.z + (p.z - road.z) * ratio;
 	}
@@ -157,6 +158,12 @@ const exits = Array.from(
 	{ length: Math.max(...edges.map((e) => Math.max(e.a, e.b))) + 1 },
 	(_, j) => edges.filter((e) => e.a === j || e.b === j),
 );
+// A stride of five rotates across all four lane and direction assignments.
+export function inTraffic(seed: number, r: Race | null) {
+	return r ? !r.hunt && !r.daily && seed % 7 < 3 : seed % 5 !== 0;
+}
+type Pose = ReturnType<typeof point>;
+type Turn = { from: Pose; to: Pose; progress: number; length: number };
 export function spawnTraffic() {
 	return edges.flatMap((edge, i) => {
 		const n = 4 * Math.max(1, Math.floor(((edge.path.length - 1) * 6) / 34));
@@ -182,9 +189,73 @@ export function spawnTraffic() {
 				range: Infinity,
 				crash: crashState(),
 				yielding: false,
+				target: base,
+				flashUntil: 0,
+				lastHorn: -10,
+				blockedSince: -1,
+				turn: null as Turn | null,
 			};
 		});
 	});
+}
+type Civilian = ReturnType<typeof spawnTraffic>[number];
+function lanePose(b: Civilian) {
+	const pos = point(b.edge.path, b.s, b.dir * b.lane);
+	if (b.dir < 0) pos.a += Math.PI;
+	return pos;
+}
+// Join offset lanes before reaching the intersection. Jumping directly to the
+// next lane at the common center node can put the target 11 metres sideways.
+export function followLane(b: Civilian, time: number) {
+	const travel = b.v * step;
+	if (!b.turn) {
+		const last = b.edge.path.length - 1;
+		const spacing = b.edge.length / last;
+		const remaining = (b.dir > 0 ? last - b.s : b.s) * spacing;
+		if (remaining > 13) {
+			b.s += (b.dir * travel) / spacing;
+			return;
+		}
+		const j = b.dir === 1 ? b.edge.b : b.edge.a;
+		const choices = exits[j].filter((e) => e !== b.edge);
+		const from = lanePose(b);
+		b.edge = choices[(b.seed + Math.floor(time)) % choices.length] || b.edge;
+		b.dir = b.edge.a === j ? 1 : -1;
+		const next = b.edge.path.length - 1;
+		const lead = Math.min(13, b.edge.length * 0.3);
+		b.s = (b.dir > 0 ? lead / b.edge.length : 1 - lead / b.edge.length) * next;
+		const to = lanePose(b);
+		const chord = Math.hypot(to.x - from.x, to.z - from.z);
+		b.turn = {
+			from,
+			to,
+			progress: 0,
+			length: Math.max(9, chord + (remaining + lead - chord) * 0.4),
+		};
+	}
+	b.turn.progress += travel / b.turn.length;
+	if (b.turn.progress >= 1) b.turn = null;
+}
+export function trafficPose(b: Civilian) {
+	if (!b.turn) return lanePose(b);
+	const { from, to, progress: t, length } = b.turn,
+		u = 1 - t,
+		h = length * 0.4;
+	const dx = to.x - from.x,
+		dz = to.z - from.z;
+	const ax = h * Math.sin(from.a),
+		az = -h * Math.cos(from.a);
+	const bx = h * Math.sin(to.a),
+		bz = -h * Math.cos(to.a);
+	const blend = t * t * (3 - 2 * t);
+	return {
+		x: from.x + blend * dx + 3 * u * t * (u * ax - t * bx),
+		z: from.z + blend * dz + 3 * u * t * (u * az - t * bz),
+		a: Math.atan2(
+			u * u * ax + 2 * u * t * (dx - ax - bx) + t * t * bx,
+			-(u * u * az + 2 * u * t * (dz - az - bz) + t * t * bz),
+		),
+	};
 }
 export function advanceCrash(b: ReturnType<typeof spawnTraffic>[number]) {
 	const c = b.crash;
@@ -208,6 +279,7 @@ export function advanceCrash(b: ReturnType<typeof spawnTraffic>[number]) {
 	c.spin *= Math.exp(-1.9 * step);
 	b.v = Math.hypot(c.vx, c.vz);
 	if (!c.timer) {
+		b.turn = null;
 		let best = Infinity;
 		for (const edge of edges)
 			for (const [i, [x, z]] of edge.path.entries()) {
@@ -225,7 +297,33 @@ export function advanceCrash(b: ReturnType<typeof spawnTraffic>[number]) {
 		);
 	}
 }
-export function traffic(city: T.Group) {
+function flashPool() {
+	const n = 48,
+		data = new Uint8Array(n * n * 4);
+	for (let i = 0; i < n * n; i++) {
+		const x = ((i % n) + 0.5) / n - 0.5,
+			t = (Math.floor(i / n) + 0.5) / n;
+		const spread = 0.09 + 0.37 * t;
+		const light =
+			Math.max(0, 1 - (x / spread) ** 2) ** 2 *
+			Math.sin(Math.PI * t) ** 1.3 *
+			(1 - t);
+		data.set([182, 226, 255, Math.round(195 * light)], i * 4);
+	}
+	const map = new T.DataTexture(data, n, n);
+	map.magFilter = map.minFilter = T.LinearFilter;
+	map.needsUpdate = true;
+	return new T.MeshBasicMaterial({
+		map,
+		blending: T.AdditiveBlending,
+		transparent: true,
+		depthWrite: false,
+	});
+}
+export function traffic(
+	city: T.Group,
+	honk?: (pan: number, seed: number) => void,
+) {
 	const cars = spawnTraffic(),
 		cube = new T.BoxGeometry(),
 		capacity = 144;
@@ -236,9 +334,10 @@ export function traffic(city: T.Group) {
 		new T.MeshBasicMaterial({ color: 0xe3ffff }),
 		new T.MeshStandardMaterial({ color: 0x101018 }),
 		chassisShadow(),
+		flashPool(),
 	].map((material, index) => {
 		const m = new T.InstancedMesh(
-			index === 5
+			index >= 5
 				? new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
 				: index === 4
 					? new T.CylinderGeometry(0.5, 0.5, 1, 12).rotateZ(Math.PI / 2)
@@ -247,7 +346,7 @@ export function traffic(city: T.Group) {
 			capacity * 10,
 		);
 		m.frustumCulled = false;
-		if (index === 5) m.layers.set(1);
+		if (index >= 5) m.layers.set(1);
 		m.castShadow = index < 2;
 		m.receiveShadow = index < 2;
 		city.add(m);
@@ -286,7 +385,8 @@ export function traffic(city: T.Group) {
 		if (color) mesh.setColorAt(mesh.count, color);
 		mesh.count++;
 	}
-	let time = 0;
+	let time = 0,
+		nextHorn = 0;
 	let spawnAge = 0,
 		launched = false;
 	const close: ReturnType<typeof spawnTraffic> = [];
@@ -294,41 +394,99 @@ export function traffic(city: T.Group) {
 	function reset() {
 		spawnAge = 0;
 		launched = false;
-		for (const car of cars) car.range = Infinity;
+		nextHorn = time + 2;
+		for (const car of cars) {
+			car.range = Infinity;
+			car.flashUntil = 0;
+			car.blockedSince = -1;
+			car.target = car.base;
+			car.yielding = false;
+		}
 		close.length = 0;
 	}
 
 	function tick(p: Driver, r: Race | null, damage: number) {
-		if (r && r.time < 0) return;
+		if (r && (r.time < 0 || r.daily)) return;
 		time += step;
 		if (Math.abs(p.v) > 1) launched = true;
 		if (launched) spawnAge += step;
 		// Local following and intersection yielding only need a 10 Hz decision rate.
-		const field = r && !r.hunt ? r.bots.map((_, i) => rival(r, i)) : [];
+		const field =
+			r && !r.hunt
+				? r.bots.map((bot, i) => ({ ...rival(r, i), v: bot.v }))
+				: [];
 		const decide = Math.floor(time * 10) !== Math.floor((time - step) * 10);
 		if (decide) {
 			for (const b of close) {
 				const sx = Math.sin(b.a),
 					sz = -Math.cos(b.a);
-				function ahead(o: { x: number; z: number }) {
+				// Match a moving queue instead of alternating between full throttle
+				// and a stop. Crossing cars take turns using a stable tie breaker.
+				let target = b.base;
+				function observe(
+					o: { x: number; z: number; a: number; v: number },
+					priority: boolean,
+				) {
 					const dx = o.x - b.x,
-						dz = o.z - b.z,
-						gap = dx * sx + dz * sz;
-					return (
-						gap > 0 &&
-						gap < 6 + b.v * 0.72 &&
-						Math.abs(dx * sz - dz * sx) < 2.25
+						dz = o.z - b.z;
+					const gap = dx * sx + dz * sz;
+					const lateral = dx * sz - dz * sx;
+					if (gap <= 0 || gap > 24) return false;
+					const aligned = Math.cos(o.a - b.a);
+					const crossing = aligned < 0.7;
+					if (crossing && !priority) return false;
+					const closing = Math.sin(o.a - b.a) * o.v;
+					const intercept = Math.abs(
+						lateral - closing * Math.min(0.85, gap / Math.max(5, b.v)),
+					);
+					if (Math.abs(lateral) > 2.25 && !(crossing && intercept < 2.3))
+						return false;
+					const lead = crossing ? 0 : Math.max(0, o.v * aligned);
+					const safeGap = 5.1 + Math.max(0, b.v - lead) * 0.36;
+					target = Math.min(
+						target,
+						Math.max(
+							0,
+							Math.min(lead + (gap - safeGap) * 1.35, (gap - 4.9) * 4),
+						),
+					);
+					return gap < 6 + b.v * 0.7 && (crossing || b.v - lead > 3 || gap < 7);
+				}
+				const blocked = observe(p, true);
+				// Allow a cutoff just before the cooldown ends to produce one
+				// reaction, without queuing stale honks in a stationary jam.
+				if (!blocked) b.blockedSince = -1;
+				else if (b.blockedSince < 0) b.blockedSince = time;
+				if (
+					blocked &&
+					time - b.blockedSince < 0.45 &&
+					spawnAge > 1.25 &&
+					!b.crash.timer &&
+					time >= nextHorn &&
+					time - b.lastHorn > 8 &&
+					b.range < 19
+				) {
+					b.flashUntil = time + 0.32;
+					b.lastHorn = time;
+					nextHorn = time + 2.8;
+					honk?.(
+						Math.max(
+							-1,
+							Math.min(
+								1,
+								((b.x - p.x) * Math.cos(p.a) + (b.z - p.z) * Math.sin(p.a)) /
+									10,
+							),
+						),
+						b.seed,
 					);
 				}
-				b.yielding =
-					ahead(p) ||
-					field.some((o) => Math.cos(o.a - b.a) > 0.7 && ahead(o)) ||
-					close.some(
-						(o) =>
-							o !== b &&
-							ahead(o) &&
-							(Math.cos(o.a - b.a) > 0.7 || o.seed < b.seed),
-					);
+
+				for (const o of field) observe(o, false);
+				for (const o of close)
+					if (o !== b) observe(o, o.seed < b.seed || o.crash.timer > 0);
+				b.target = target;
+				b.yielding = target < b.base - 1;
 			}
 		}
 		close.length = 0;
@@ -336,7 +494,7 @@ export function traffic(city: T.Group) {
 		if (r) rivalContacts(r, p, damage);
 		nearby.length = 0;
 		for (const b of cars) {
-			if (r && (r.hunt || b.seed % 7 >= 3)) continue;
+			if (!inTraffic(b.seed, r)) continue;
 			if (b.crash.timer > 0) {
 				advanceCrash(b);
 				b.range = Math.hypot(b.x - p.x, b.z - p.z);
@@ -345,16 +503,8 @@ export function traffic(city: T.Group) {
 				if (b.range < 5 && spawnAge > 1.25) contact(p, b, damage);
 				continue;
 			}
-			b.v += ((b.yielding ? 0 : b.base) - b.v) * step * (b.yielding ? 4 : 0.66);
-			b.s += (b.dir * b.v * step) / 6;
-			if (b.s < 0 || b.s > b.edge.path.length - 1) {
-				const j = b.dir === 1 ? b.edge.b : b.edge.a;
-				const choices = exits[j].filter((e) => e !== b.edge);
-				b.edge =
-					choices[(b.seed + Math.floor(time)) % choices.length] || b.edge;
-				b.dir = b.edge.a === j ? 1 : -1;
-				b.s = b.dir === 1 ? 0 : b.edge.path.length - 1;
-			}
+			b.v += (b.target - b.v) * step * (b.target < b.v ? 6 : 0.88);
+			followLane(b, time);
 			const j = Math.max(0, Math.min(b.edge.path.length - 2, Math.floor(b.s)));
 			const [x, z] = b.edge.path[j];
 			if (
@@ -362,20 +512,23 @@ export function traffic(city: T.Group) {
 				!field.some((o) => Math.abs(x - o.x) < 100 && Math.abs(z - o.z) < 100)
 			) {
 				b.yielding = false;
+				b.target = b.base;
+				b.blockedSince = -1;
 				b.x = b.range = Infinity;
 				continue;
 			}
-			const pos = point(b.edge.path, b.s, b.dir * b.lane);
-			const heading = pos.a + (b.dir < 0 ? Math.PI : 0);
+			const pos = trafficPose(b);
+			const heading = pos.a;
 			const delta = Math.hypot(pos.x - b.x, pos.z - b.z);
-			if (delta > 15) {
+			if (!Number.isFinite(delta)) {
 				b.x = pos.x;
 				b.z = pos.z;
 				b.a = heading;
 			} else {
 				const ratio = Math.min(
 					1,
-					(step * Math.max(b.v * 1.45, 1)) / Math.max(0.001, delta),
+					(step * Math.max(b.v * 1.45, b.yielding ? 0 : 1)) /
+						Math.max(0.001, delta),
 				);
 				b.x += (pos.x - b.x) * ratio;
 				b.z += (pos.z - b.z) * ratio;
@@ -393,7 +546,7 @@ export function traffic(city: T.Group) {
 		}
 		if (r && field.length) raceTraffic(r, p, nearby, decide);
 	}
-	function render(_p: Driver, r: Race | null) {
+	function render(_p: Driver, r: Race | null, reduced = false) {
 		for (const m of parts) m.count = 0;
 
 		if (!r?.hunt && !r?.daily)
@@ -402,7 +555,7 @@ export function traffic(city: T.Group) {
 					(b) =>
 						b.range < 268 &&
 						(spawnAge > 1.25 || b.range > 4.6) &&
-						(!r || b.seed % 7 < 3),
+						inTraffic(b.seed, r),
 				)
 				.sort((a, b) => a.range - b.range)
 				.slice(0, capacity)) {
@@ -421,6 +574,7 @@ export function traffic(city: T.Group) {
 				const color = colors[b.seed % colors.length];
 				piece(5, 0, 0.04, shift, 3.3, 1, length + 1.2);
 				const broken = b.crash.damage.parts;
+				const flash = !reduced && time < b.flashUntil;
 				const top = 0.59 + h / 2;
 				piece(0, 0, (top + 0.63) / 2, shift, 1.98, top - 0.63, length, color);
 				piece(0, 0, 0.45, shift, 1.92 - b.crash.side * 0.55, 0.36, 1.98, color);
@@ -452,19 +606,22 @@ export function traffic(city: T.Group) {
 						0.78 - b.crash.rear * 0.4,
 						shift + length / 2,
 						0.48,
-						0.105,
+						b.yielding ? 0.18 : 0.105,
 						0.04,
 					);
-					if (!(broken & (side < 0 ? leftLamp : rightLamp)))
+					if (!(broken & (side < 0 ? leftLamp : rightLamp))) {
+						if (flash)
+							piece(6, side * 0.8, 0.055, shift - length / 2 - 4, 4.2, 1, 8);
 						piece(
 							3,
 							side * 0.65,
 							0.79 - b.crash.front * 0.4,
 							shift - length / 2,
-							0.5,
-							0.11,
+							flash ? 0.68 : 0.5,
+							flash ? 0.23 : 0.11,
 							0.04,
 						);
+					}
 					for (const z of [-1.4, 1.4]) {
 						const bent = broken & struts[(side > 0 ? 2 : 0) + (z > 0 ? 1 : 0)];
 						piece(

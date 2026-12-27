@@ -534,6 +534,7 @@ aside:has(~ #hunt) {
 		top: 2vh;
 	}
 }
+#curbWarning,
 #fieldWarning {
 	position: absolute;
 	left: 50%;
@@ -545,6 +546,11 @@ aside:has(~ #hunt) {
 	font-size: clamp(15px, 1.7vw, 25px);
 	padding: 10px 18px;
 	white-space: nowrap;
+}
+#curbWarning {
+	background: #291907ed;
+	border-color: #ffb643;
+	color: #ffd788;
 }
 .scores {
 	max-height: 20vh;
